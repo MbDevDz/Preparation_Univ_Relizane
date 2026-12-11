@@ -1,5 +1,5 @@
 const languageNames = { en: 'English', fr: 'Français', ar: 'العربية' };
-const languageLocales = { en: 'en-US', fr: 'fr-FR', ar: 'ar-DZ' };
+const languageLocales = { en: 'en-US', fr: 'fr-FR', ar: 'ar-SA' };
 const translations = {
   'Université de Relizane': { en: 'Relizane University', fr: 'Université de Relizane', ar: 'جامعة غليزان' },
   'Préparation aux examens et concours': { en: 'Exam and competition preparation', fr: 'Préparation aux examens et concours', ar: 'التحضير للامتحانات والمسابقات' },
@@ -187,6 +187,8 @@ const translations = {
   'Écouter le message': { en: 'Listen to welcome', fr: 'Écouter le message', ar: 'استمع إلى الترحيب' },
   'Arrêter la lecture': { en: 'Stop speaking', fr: 'Arrêter la lecture', ar: 'إيقاف القراءة' },
   'La synthèse vocale n’est pas disponible dans ce navigateur.': { en: 'Speech is not available in this browser.', fr: 'La synthèse vocale n’est pas disponible dans ce navigateur.', ar: 'القراءة الصوتية غير متاحة في هذا المتصفح.' },
+  'Aucune voix arabe n’est installée dans ce navigateur. La lecture a été demandée en arabe; installez une voix arabe dans les paramètres vocaux du système si vous n’entendez rien.': { en: 'No Arabic voice is installed in this browser. Speech was requested in Arabic; install an Arabic system voice if you hear nothing.', fr: 'Aucune voix arabe n’est installée dans ce navigateur. La lecture a été demandée en arabe; installez une voix arabe dans les paramètres vocaux du système si vous n’entendez rien.', ar: 'لا يوجد صوت عربي مثبت في هذا المتصفح. طُلبت القراءة بالعربية؛ ثبّت صوتاً عربياً من إعدادات النظام إذا لم تسمع شيئاً.' },
+  'La lecture vocale a échoué. Vérifiez les voix installées dans votre navigateur ou système.': { en: 'Speech failed. Check the voices installed in your browser or operating system.', fr: 'La lecture vocale a échoué. Vérifiez les voix installées dans votre navigateur ou système.', ar: 'تعذرت القراءة الصوتية. تحقق من الأصوات المثبتة في المتصفح أو النظام.' },
   'Ouvrir': { en: 'Open', fr: 'Ouvrir', ar: 'فتح' },
   'Cette action est définitive.': { en: 'This action cannot be undone.', fr: 'Cette action est définitive.', ar: 'لا يمكن التراجع عن هذا الإجراء.' },
   'Ressource supprimée :': { en: 'Resource deleted:', fr: 'Ressource supprimée :', ar: 'تم حذف المورد:' },
@@ -198,6 +200,62 @@ const translations = {
   'Ce nom de fichier existe déjà dans cette rubrique. Renommez le fichier ou retirez l’entrée existante.': { en: 'A file with this name already exists in this category. Rename it or remove the existing entry.', fr: 'Ce nom de fichier existe déjà dans cette rubrique. Renommez le fichier ou retirez l’entrée existante.', ar: 'يوجد ملف بهذا الاسم في هذا القسم. غيّر الاسم أو احذف الإدخال الحالي.' },
   'Enregistrement du fichier…': { en: 'Saving file…', fr: 'Enregistrement du fichier…', ar: 'جارٍ حفظ الملف…' },
   'Ressource enregistrée dans': { en: 'Resource saved to', fr: 'Ressource enregistrée dans', ar: 'تم حفظ المورد في' },
+  'Module': { en: 'Module', fr: 'Module', ar: 'المقياس' },
+  'Module non précisé': { en: 'Module not specified', fr: 'Module non précisé', ar: 'المقياس غير محدد' },
+  'Compte connecté': { en: 'Signed-in account', fr: 'Compte connecté', ar: 'الحساب المتصل' },
+  'Mon profil': { en: 'My profile', fr: 'Mon profil', ar: 'ملفي الشخصي' },
+  'Nom complet': { en: 'Full name', fr: 'Nom complet', ar: 'الاسم الكامل' },
+  'Âge': { en: 'Age', fr: 'Âge', ar: 'العمر' },
+  'NIN': { en: 'National ID number', fr: 'NIN', ar: 'رقم التعريف الوطني' },
+  'privé, visible par le principal': { en: 'private, visible to principal only', fr: 'privé, visible par le principal', ar: 'خاص، يراه المدير الرئيسي فقط' },
+  'privé': { en: 'private', fr: 'privé', ar: 'خاص' },
+  'Nom d’utilisateur': { en: 'Username', fr: 'Nom d’utilisateur', ar: 'اسم المستخدم' },
+  'Mot de passe actuel': { en: 'Current password', fr: 'Mot de passe actuel', ar: 'كلمة المرور الحالية' },
+  'Requis pour changer identifiant/mot de passe': { en: 'Required to change username/password', fr: 'Requis pour changer identifiant/mot de passe', ar: 'مطلوب لتغيير اسم المستخدم أو كلمة المرور' },
+  'Nouveau mot de passe': { en: 'New password', fr: 'Nouveau mot de passe', ar: 'كلمة مرور جديدة' },
+  'laisser vide pour ne pas changer': { en: 'leave blank to keep current', fr: 'laisser vide pour ne pas changer', ar: 'اتركه فارغاً للإبقاء على الحالية' },
+  'Enregistrer mon profil': { en: 'Save my profile', fr: 'Enregistrer mon profil', ar: 'حفظ ملفي الشخصي' },
+  'Administrateur principal · tous les parcours': { en: 'Principal administrator · all programs', fr: 'Administrateur principal · tous les parcours', ar: 'المدير الرئيسي · كل المسارات' },
+  'Contrôle principal': { en: 'Principal controls', fr: 'Contrôle principal', ar: 'إدارة المدير الرئيسي' },
+  'Administration des accès': { en: 'Access administration', fr: 'Administration des accès', ar: 'إدارة الصلاحيات' },
+  'Visiteurs uniques aujourd’hui': { en: 'Unique visitors today', fr: 'Visiteurs uniques aujourd’hui', ar: 'الزوار الفريدون اليوم' },
+  'identifiant anonyme local': { en: 'anonymous local ID', fr: 'identifiant anonyme local', ar: 'معرف محلي مجهول' },
+  'Visiteurs uniques cumulés': { en: 'Cumulative unique visitors', fr: 'Visiteurs uniques cumulés', ar: 'إجمالي الزوار الفريدين' },
+  'depuis activation du compteur': { en: 'since tracking began', fr: 'depuis activation du compteur', ar: 'منذ بدء الإحصاء' },
+  'Pages vues aujourd’hui': { en: 'Page views today', fr: 'Pages vues aujourd’hui', ar: 'مشاهدات الصفحات اليوم' },
+  'pages publiques': { en: 'public pages', fr: 'pages publiques', ar: 'صفحات عامة' },
+  'Accès par parcours': { en: 'Program access slots', fr: 'Accès par parcours', ar: 'صلاحيات المسارات' },
+  'Un administrateur de programme par parcours; approbation manuelle.': { en: 'One program administrator per program; approval is manual.', fr: 'Un administrateur de programme par parcours; approbation manuelle.', ar: 'مدير برنامج واحد لكل مسار؛ الموافقة يدوية.' },
+  'Créer une demande admin': { en: 'Create admin request', fr: 'Créer une demande admin', ar: 'إنشاء طلب مدير' },
+  'Le compte reste bloqué jusqu’à votre approbation.': { en: 'The account stays blocked until you approve it.', fr: 'Le compte reste bloqué jusqu’à votre approbation.', ar: 'يبقى الحساب معطلاً حتى توافق عليه.' },
+  'Parcours attribué': { en: 'Assigned program', fr: 'Parcours attribué', ar: 'المسار المخصص' },
+  'Sélectionner un parcours disponible': { en: 'Select an available program', fr: 'Sélectionner un parcours disponible', ar: 'اختر مساراً متاحاً' },
+  'Mot de passe initial': { en: 'Initial password', fr: 'Mot de passe initial', ar: 'كلمة المرور الأولية' },
+  'Créer en attente d’approbation': { en: 'Create pending approval', fr: 'Créer en attente d’approbation', ar: 'إنشاء بانتظار الموافقة' },
+  'Traçabilité': { en: 'Audit trail', fr: 'Traçabilité', ar: 'سجل النشاط' },
+  'Activité des administrateurs': { en: 'Administrator activity', fr: 'Activité des administrateurs', ar: 'نشاط المسؤولين' },
+  'Accès libre': { en: 'Available', fr: 'Accès libre', ar: 'متاح' },
+  'En attente': { en: 'Pending', fr: 'En attente', ar: 'قيد الانتظار' },
+  'Approuvé': { en: 'Approved', fr: 'Approuvé', ar: 'تمت الموافقة' },
+  'Approuver': { en: 'Approve', fr: 'Approuver', ar: 'موافقة' },
+  'Refuser': { en: 'Reject', fr: 'Refuser', ar: 'رفض' },
+  'Administrateur principal': { en: 'Principal administrator', fr: 'Administrateur principal', ar: 'المدير الرئيسي' },
+  'Connexion': { en: 'Sign-in', fr: 'Connexion', ar: 'تسجيل دخول' },
+  'Profil modifié': { en: 'Profile updated', fr: 'Profil modifié', ar: 'تم تحديث الملف الشخصي' },
+  'Compte admin créé en attente': { en: 'Admin account created (pending)', fr: 'Compte admin créé en attente', ar: 'تم إنشاء حساب مدير (قيد الانتظار)' },
+  'Compte admin approuvé': { en: 'Admin account approved', fr: 'Compte admin approuvé', ar: 'تمت الموافقة على حساب المدير' },
+  'Demande admin refusée': { en: 'Admin request rejected', fr: 'Demande admin refusée', ar: 'تم رفض طلب المدير' },
+  'Ressource ajoutée': { en: 'Resource added', fr: 'Ressource ajoutée', ar: 'تمت إضافة مورد' },
+  'Ressource supprimée': { en: 'Resource deleted', fr: 'Ressource supprimée', ar: 'تم حذف مورد' },
+  'Aucune activité enregistrée pour le moment.': { en: 'No activity recorded yet.', fr: 'Aucune activité enregistrée pour le moment.', ar: 'لا يوجد نشاط مسجل حالياً.' },
+  'Administrateur approuvé.': { en: 'Administrator approved.', fr: 'Administrateur approuvé.', ar: 'تمت الموافقة على المدير.' },
+  'Demande refusée.': { en: 'Request rejected.', fr: 'Demande refusée.', ar: 'تم رفض الطلب.' },
+  'Profil mis à jour.': { en: 'Profile updated.', fr: 'Profil mis à jour.', ar: 'تم تحديث الملف الشخصي.' },
+  'Création de la demande…': { en: 'Creating request…', fr: 'Création de la demande…', ar: 'جارٍ إنشاء الطلب…' },
+  'Demande créée; approbation requise.': { en: 'Request created; principal approval required.', fr: 'Demande créée; approbation requise.', ar: 'تم إنشاء الطلب؛ موافقة المدير الرئيسي مطلوبة.' },
+  'Impossible de modifier ce compte.': { en: 'Unable to update this account.', fr: 'Impossible de modifier ce compte.', ar: 'تعذر تحديث هذا الحساب.' },
+  'Impossible d’enregistrer le profil.': { en: 'Unable to save profile.', fr: 'Impossible d’enregistrer le profil.', ar: 'تعذر حفظ الملف الشخصي.' },
+  'Visiteurs': { en: 'Visitors', fr: 'Visiteurs', ar: 'الزوار' },
   'Impossible de charger le catalogue local.': { en: 'Unable to load the local catalogue.', fr: 'Impossible de charger le catalogue local.', ar: 'تعذر تحميل الفهرس المحلي.' },
   'Le catalogue reçu est invalide.': { en: 'The received catalogue is invalid.', fr: 'Le catalogue reçu est invalide.', ar: 'الفهرس المستلم غير صالح.' },
   'Aucune ressource enregistrée pour le moment.': { en: 'No resources have been saved yet.', fr: 'Aucune ressource enregistrée pour le moment.', ar: 'لا توجد موارد محفوظة حالياً.' },
@@ -208,6 +266,23 @@ const translations = {
   'Origine de connexion refusée.': { en: 'Sign-in origin rejected.', fr: 'Origine de connexion refusée.', ar: 'تم رفض مصدر تسجيل الدخول.' },
   'Trop de tentatives. Réessayez dans 15 minutes.': { en: 'Too many attempts. Try again in 15 minutes.', fr: 'Trop de tentatives. Réessayez dans 15 minutes.', ar: 'محاولات كثيرة. أعد المحاولة بعد 15 دقيقة.' },
   'Outil local, sans base': { en: 'Local tool, no database', fr: 'Outil local, sans base', ar: 'أداة محلية دون قاعدة بيانات' },
+  'Accès admin révoqué': { en: 'Admin access revoked', fr: 'Accès admin révoqué', ar: 'تم سحب صلاحية المدير' },
+  'Serveur d’administration introuvable. Lancez « node admin-server.js » puis ouvrez http://127.0.0.1:4173/admin-login.html': { en: 'Admin server not found. Run “node admin-server.js” then open http://127.0.0.1:4173/admin-login.html', fr: 'Serveur d’administration introuvable. Lancez « node admin-server.js » puis ouvrez http://127.0.0.1:4173/admin-login.html', ar: 'خادم الإدارة غير موجود. شغّل “node admin-server.js” ثم افتح http://127.0.0.1:4173/admin-login.html' },
+  'Générer les accès des 5 parcours': { en: 'Generate access for the 5 programs', fr: 'Générer les accès des 5 parcours', ar: 'توليد صلاحيات المسارات الخمسة' },
+  'Un clic crée l’identifiant et le mot de passe de L1, L2, L3, M1 et M2.': { en: 'One click creates the username and password for L1, L2, L3, M1 and M2.', fr: 'Un clic crée l’identifiant et le mot de passe de L1, L2, L3, M1 et M2.', ar: 'نقرة واحدة تنشئ اسم المستخدم وكلمة المرور لـ L1 وL2 وL3 وM1 وM2.' },
+  'Générer les accès en un clic': { en: 'Generate access in one click', fr: 'Générer les accès en un clic', ar: 'توليد الصلاحيات بنقرة واحدة' },
+  'Approuver immédiatement': { en: 'Approve immediately', fr: 'Approuver immédiatement', ar: 'الموافقة فوراً' },
+  'Notez ces mots de passe maintenant : ils ne seront plus affichés. Chaque administrateur pourra ensuite changer les siens depuis « Mon profil ».': { en: 'Save these passwords now: they will not be shown again. Each administrator can then change theirs from “My profile”.', fr: 'Notez ces mots de passe maintenant : ils ne seront plus affichés. Chaque administrateur pourra ensuite changer les siens depuis « Mon profil ».', ar: 'احفظ كلمات المرور الآن فهي لن تظهر مرة أخرى. يمكن لكل مسؤول تغييرها لاحقاً من «ملفي الشخصي».' },
+  'Copier tout': { en: 'Copy all', fr: 'Copier tout', ar: 'نسخ الكل' },
+  'Copier': { en: 'Copy', fr: 'Copier', ar: 'نسخ' },
+  'Copié': { en: 'Copied', fr: 'Copié', ar: 'تم النسخ' },
+  'Télécharger (.txt)': { en: 'Download (.txt)', fr: 'Télécharger (.txt)', ar: 'تنزيل (.txt)' },
+  'accès générés.': { en: 'accesses generated.', fr: 'accès générés.', ar: 'صلاحيات تم توليدها.' },
+  '← Tableau de bord': { en: '← Dashboard', fr: '← Tableau de bord', ar: '← لوحة التحكم' },
+  'Mon profil | Université de Relizane': { en: 'My profile | Relizane University', fr: 'Mon profil | Université de Relizane', ar: 'ملفي الشخصي | جامعة غليزان' },
+  'Accès générés pour les parcours': { en: 'Program access generated', fr: 'Accès générés pour les parcours', ar: 'تم توليد صلاحيات المسارات' },
+  'Mot de passe admin régénéré': { en: 'Admin password regenerated', fr: 'Mot de passe admin régénéré', ar: 'تم تجديد كلمة مرور المدير' },
+  'Révoquer': { en: 'Revoke', fr: 'Révoquer', ar: 'سحب الصلاحية' },
   'Bienvenue à l’Université de Relizane. Visiteurs, étudiantes et étudiants, nous sommes heureux de vous accueillir. Explorez les cours, travaux dirigés, travaux pratiques, examens et vidéos du Département d’informatique. Choisissez votre niveau, votre spécialité et votre semestre pour commencer.': { en: 'Welcome to Relizane University. Visitors, students, and guests, we are delighted to welcome you. Explore courses, tutorials, practical work, exams, and videos from the Department of Computer Science. Choose your level, program, and semester to get started.', fr: 'Bienvenue à l’Université de Relizane. Visiteurs, étudiantes et étudiants, nous sommes heureux de vous accueillir. Explorez les cours, travaux dirigés, travaux pratiques, examens et vidéos du Département d’informatique. Choisissez votre niveau, votre spécialité et votre semestre pour commencer.', ar: 'مرحباً بزوار جامعة غليزان وطلبتها. يسعدنا استقبالكم. اكتشفوا الدروس والأعمال الموجهة والتطبيقية والامتحانات والفيديوهات الخاصة بقسم الإعلام الآلي. اختاروا مستواكم وتخصصكم والسداسي للبدء.' }
 };
 
@@ -291,6 +366,14 @@ function addLanguagePicker() {
   });
 }
 
+function pickVoice(voices, language) {
+  const prefix = language.toLowerCase();
+  const byLang = voices.filter((voice) => (voice.lang || '').replace('_', '-').toLowerCase().startsWith(prefix));
+  const byName = language === 'ar' ? voices.filter((voice) => /arab|عرب|hoda|naayf|hamed|zariyah|laila|maged|tarik|shakir/i.test(voice.name)) : [];
+  const candidates = byLang.length ? byLang : byName;
+  return candidates.find((voice) => voice.localService) || candidates[0] || null;
+}
+
 function initializeWelcomeSpeech() {
   const button = document.querySelector('#welcome-speak');
   if (!button) {
@@ -298,34 +381,123 @@ function initializeWelcomeSpeech() {
   }
 
   let speaking = false;
-  button.addEventListener('click', () => {
-    const status = document.querySelector('#welcome-status');
-    const robot = document.querySelector('.welcome-bot');
-    if (speaking) {
-      window.speechSynthesis.cancel();
-      return;
-    }
-    if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
-      status.textContent = t('La synthèse vocale n’est pas disponible dans ce navigateur.');
+  let activeUtterance = null;
+  let activeAudio = null;
+  let watchdog = null;
+  const label = () => button.querySelector('span:last-child');
+  const robot = () => document.querySelector('.welcome-bot');
+  const status = () => document.querySelector('#welcome-status');
+
+  function setIdle() {
+    speaking = false;
+    activeUtterance = null;
+    window.clearTimeout(watchdog);
+    robot()?.classList.remove('is-speaking');
+    label().textContent = t('Écouter le message');
+  }
+
+  function setSpeaking() {
+    speaking = true;
+    robot()?.classList.add('is-speaking');
+    label().textContent = t('Arrêter la lecture');
+  }
+
+  function stopAll() {
+    window.clearTimeout(watchdog);
+    try { window.speechSynthesis.cancel(); } catch {}
+    if (activeAudio) { activeAudio.pause(); activeAudio = null; }
+    setIdle();
+  }
+
+  /* Secours : enregistrement arabe fourni dans assets/audio/welcome-ar.mp3 */
+  function playRecording() {
+    return new Promise((resolve) => {
+      const audio = new Audio('assets/audio/welcome-ar.mp3');
+      audio.addEventListener('ended', () => { activeAudio = null; setIdle(); });
+      audio.addEventListener('error', () => resolve(false), { once: true });
+      audio.play().then(() => { activeAudio = audio; setSpeaking(); resolve(true); }).catch(() => resolve(false));
+    });
+  }
+
+  function noVoiceMessage(voices) {
+    const languages = [...new Set(voices.map((voice) => voice.lang))].join(', ') || '—';
+    return `${t('Aucune voix arabe n’est installée dans ce navigateur. La lecture a été demandée en arabe; installez une voix arabe dans les paramètres vocaux du système si vous n’entendez rien.')} [${languages}]`;
+  }
+
+  button.addEventListener('click', async () => {
+    if (speaking) { stopAll(); return; }
+    const hasSpeech = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+    if (!hasSpeech && currentLanguage !== 'ar') {
+      status().textContent = t('La synthèse vocale n’est pas disponible dans ce navigateur.');
       return;
     }
 
+    let voices = hasSpeech ? window.speechSynthesis.getVoices() : [];
+    if (hasSpeech && !voices.length) {
+      voices = await new Promise((resolve) => {
+        const timer = window.setTimeout(() => resolve(window.speechSynthesis.getVoices()), 2500);
+        window.speechSynthesis.addEventListener('voiceschanged', () => {
+          window.clearTimeout(timer);
+          resolve(window.speechSynthesis.getVoices());
+        }, { once: true });
+      });
+    }
     const message = t('Bienvenue à l’Université de Relizane. Visiteurs, étudiantes et étudiants, nous sommes heureux de vous accueillir. Explorez les cours, travaux dirigés, travaux pratiques, examens et vidéos du Département d’informatique. Choisissez votre niveau, votre spécialité et votre semestre pour commencer.');
+    const matchingVoice = pickVoice(voices, currentLanguage);
+
+    async function arabicFallback() {
+      if (await playRecording()) { status().textContent = ''; return; }
+      status().textContent = hasSpeech ? noVoiceMessage(voices) : t('La synthèse vocale n’est pas disponible dans ce navigateur.');
+      setIdle();
+    }
+
+    if (currentLanguage === 'ar' && !matchingVoice) { await arabicFallback(); return; }
+
+    window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(message);
-    utterance.lang = languageLocales[currentLanguage];
-    const voices = window.speechSynthesis.getVoices();
-    utterance.voice = voices.find((voice) => voice.lang.toLowerCase().startsWith(currentLanguage)) || null;
-    speaking = true;
-    button.querySelector('span:last-child').textContent = t('Arrêter la lecture');
-    robot?.classList.add('is-speaking');
-    status.textContent = t('Bienvenue à l’Université de Relizane');
-    utterance.onend = utterance.onerror = () => {
-      speaking = false;
-      robot?.classList.remove('is-speaking');
-      button.querySelector('span:last-child').textContent = t('Écouter le message');
+    utterance.lang = matchingVoice?.lang || languageLocales[currentLanguage];
+    if (matchingVoice) utterance.voice = matchingVoice;
+    utterance.rate = currentLanguage === 'ar' ? 0.9 : 0.96;
+    let started = false;
+    utterance.onstart = () => { started = true; window.clearTimeout(watchdog); };
+    utterance.onerror = async (event) => {
+      if (event.error === 'canceled' || event.error === 'interrupted') return;
+      window.clearTimeout(watchdog);
+      setIdle();
+      if (currentLanguage === 'ar') { await arabicFallback(); return; }
+      status().textContent = t('La lecture vocale a échoué. Vérifiez les voix installées dans votre navigateur ou système.');
     };
-    window.speechSynthesis.speak(utterance);
+    utterance.onend = setIdle;
+    activeUtterance = utterance;
+    status().textContent = '';
+    setSpeaking();
+    // Chrome ignore parfois speak() juste après cancel(): petit délai
+    window.setTimeout(() => {
+      window.speechSynthesis.resume();
+      window.speechSynthesis.speak(utterance);
+    }, 120);
+    // Voix sélectionnée mais silencieuse (voix « en ligne » sans connexion, etc.)
+    watchdog = window.setTimeout(async () => {
+      if (started || !speaking) return;
+      try { window.speechSynthesis.cancel(); } catch {}
+      setIdle();
+      if (currentLanguage === 'ar') await arabicFallback();
+      else status().textContent = t('La lecture vocale a échoué. Vérifiez les voix installées dans votre navigateur ou système.');
+    }, 4000);
   });
+  window.addEventListener('site-language-change', () => {
+    if (speaking) stopAll();
+  });
+}
+
+function recordPublicPageVisit() {
+  const publicPages = new Set(['/', '/index.html', '/matieres.html', '/annales.html', '/videos.html']);
+  if (!publicPages.has(window.location.pathname)) return;
+  fetch('/api/visit', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ page: window.location.pathname })
+  }).catch(() => {});
 }
 
 try {
@@ -339,6 +511,7 @@ window.t = t;
 addLanguagePicker();
 translatePage();
 initializeWelcomeSpeech();
+recordPublicPageVisit();
 
 const languageObserver = new MutationObserver((mutations) => {
   if (mutations.some((mutation) => mutation.type === 'childList' && mutation.addedNodes.length)) {

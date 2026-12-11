@@ -7,9 +7,9 @@ const loginError = document.querySelector('#login-error');
 const robotStudent = document.querySelector('#robot-student');
 
 fetch('/api/session', { cache: 'no-store' })
-  .then((response) => response.json())
+  .then((response) => response.json().catch(() => ({})))
   .then((session) => {
-    if (session.authenticated) {
+    if (session && session.authenticated) {
       window.location.replace('/admin.html');
     }
   })
@@ -45,7 +45,12 @@ loginForm.addEventListener('submit', async (event) => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username: usernameInput.value.trim(), password: passwordInput.value })
     });
-    const result = await response.json();
+    let result = {};
+    try {
+      result = await response.json();
+    } catch {
+      throw new Error(window.t('Serveur d’administration introuvable. Lancez « node admin-server.js » puis ouvrez http://127.0.0.1:4173/admin-login.html'));
+    }
     if (!response.ok) {
       throw new Error(result.error ? window.t(result.error) : window.t('Connexion impossible. Vérifiez vos identifiants.'));
     }

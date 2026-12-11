@@ -60,6 +60,11 @@ function createResourceCard(resource) {
   title.textContent = resource.title;
   card.append(cardTop, title);
 
+  const moduleName = document.createElement('p');
+  moduleName.className = 'resource-module-label';
+  moduleName.textContent = `${window.t('Module')}: ${resource.module || window.t('Module non précisé')}`;
+  card.append(moduleName);
+
   if (resource.description) {
     const description = document.createElement('p');
     description.className = 'resource-description';
@@ -122,7 +127,7 @@ document.querySelectorAll('[data-resource-list]').forEach((list) => {
       const inCategory = !category || resource.category === category;
       const inProgram = !selectedProgram || resource.programme === selectedProgram;
       const inSemester = !selectedSemester || resource.semester === selectedSemester;
-      const searchable = `${resource.title} ${resource.description || ''} ${window.t(programLabels[resource.programme] || '')} ${window.t(semesterLabels[resource.semester] || '')}`.toLocaleLowerCase(document.documentElement.lang);
+      const searchable = `${resource.title} ${resource.module || ''} ${resource.description || ''} ${window.t(programLabels[resource.programme] || '')} ${window.t(semesterLabels[resource.semester] || '')}`.toLocaleLowerCase(document.documentElement.lang);
       return inCategory && inProgram && inSemester && searchable.includes(query);
     });
     const visible = matches.slice(0, limit);

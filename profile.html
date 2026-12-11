@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="fr" class="auth-pending">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mon profil | Université de Relizane</title>
+  <link rel="stylesheet" href="assets/css/style.css">
+  <style>html.auth-pending body { visibility: hidden; } .profile-page { max-width: 980px; margin: 0 auto; padding: 24px 20px 48px; }</style>
+  <noscript><meta http-equiv="refresh" content="0;url=admin-login.html"></noscript>
+  <script src="assets/js/language.js" defer></script>
+  <script src="assets/js/admin-panel.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#contenu">Aller au contenu</a>
+  <header class="admin-topbar">
+    <a class="brand" href="admin.html"><img class="brand-logo" src="assets/images/logo-universite.svg" alt=""><span><strong>Université de Relizane</strong><small>Administration des ressources</small></span></a>
+    <div class="admin-partners"><img src="assets/images/logo-dpt-info.svg" alt="Département d'informatique"><img src="assets/images/logo-fst.svg" alt="Faculté des sciences et technologies"></div>
+    <a class="admin-return" href="admin.html">← Tableau de bord</a>
+    <button class="admin-logout" id="admin-logout" type="button">Déconnexion <span aria-hidden="true">↗</span></button>
+  </header>
+  <main id="contenu" class="profile-page">
+    <div class="breadcrumb"><a href="admin.html">Tableau de bord</a><span aria-hidden="true">/</span><span>Mon profil</span></div>
+    <section class="profile-section" aria-labelledby="profile-title">
+      <div class="section-heading"><div><p class="eyebrow">Compte connecté</p><h1 id="profile-title" style="margin:0;font-family:var(--serif);font-size:28px;font-weight:500;color:#1b344c">Mon profil</h1></div><span class="admin-role-label" id="admin-role-label"></span></div>
+      <form class="profile-form" id="profile-form">
+        <label><span>Nom complet</span><input name="fullName" type="text" maxlength="120" required></label>
+        <label><span>Âge</span><input name="age" type="number" min="18" max="100"></label>
+        <label><span>NIN <small>(privé, visible par le principal)</small></span><input name="nin" type="text" inputmode="numeric" maxlength="20" autocomplete="off"></label>
+        <label><span>Nom d’utilisateur</span><input name="username" type="text" maxlength="32" required></label>
+        <label><span>Mot de passe actuel</span><input name="currentPassword" type="password" autocomplete="current-password" placeholder="Requis pour changer identifiant/mot de passe"></label>
+        <label><span>Nouveau mot de passe <small>(laisser vide pour ne pas changer)</small></span><input name="newPassword" type="password" minlength="12" autocomplete="new-password"></label>
+        <button class="button button-dark" id="save-profile" type="submit">Enregistrer mon profil</button>
+        <p class="form-status" id="profile-status" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+
+  </main>
+  <footer class="site-footer"><a class="footer-brand" href="admin.html">Administration · Université de Relizane</a><p>Les fichiers restent sur votre appareil.</p><a href="admin.html">Tableau de bord</a></footer>
+</body>
+</html>
