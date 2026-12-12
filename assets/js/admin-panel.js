@@ -51,6 +51,7 @@
   /* ---------- Profil ---------- */
   function fillProfile(admin) {
     var form = $('profile-form');
+    if ($('password-notice')) $('password-notice').hidden = !admin.mustChangePassword;
     form.fullName.value = admin.profile.fullName || '';
     form.age.value = admin.profile.age == null ? '' : admin.profile.age;
     form.nin.value = admin.profile.nin || '';
@@ -75,7 +76,9 @@
         fullName: f.fullName.value, age: f.age.value, nin: f.nin.value, username: f.username.value,
         currentPassword: f.currentPassword.value, newPassword: f.newPassword.value
       } }).then(function (data) {
+        var wasForced = me && me.mustChangePassword;
         me = data.admin; fillProfile(me);
+        if (wasForced && !me.mustChangePassword) { window.location.replace('/admin.html'); return; }
         setStatus(status, window.t('Profil mis à jour.'), true);
       }).catch(function (e) { setStatus(status, e.message, false); });
     }, true);
@@ -87,7 +90,12 @@
     resource_created: 'Ressource ajoutée', resource_deleted: 'Ressource supprimée',
     admin_created_pending: 'Compte admin créé en attente', admin_approved: 'Compte admin approuvé',
     admin_rejected: 'Demande admin refusée', admin_revoked: 'Accès admin révoqué',
-    admins_generated: 'Accès générés pour les parcours', admin_password_reset: 'Mot de passe admin régénéré'
+    admins_generated: 'Accès générés pour les parcours', admin_password_reset: 'Mot de passe admin régénéré',
+    resource_updated: 'Ressource modifiée', resource_file_replaced: 'Fichier de ressource remplacé',
+    announcement_created: 'Annonce publiée', announcement_deleted: 'Annonce supprimée',
+    backup_downloaded: 'Sauvegarde téléchargée', backup_restored: 'Sauvegarde restaurée',
+    resource_submitted: 'Ressource soumise à validation', submission_approved: 'Ressource approuvée', submission_rejected: 'Ressource refusée',
+    submission_withdrawn: 'Envoi retiré', submission_dismissed: 'Envoi masqué', request_done: 'Demande traitée', request_deleted: 'Demande supprimée'
   };
   var statusLabels = { approved: 'Approuvé', pending: 'En attente', revoked: 'Révoqué' };
 
@@ -135,12 +143,112 @@
     }).join('');
   }
 
+  /* ---------- Graphique des visiteurs (30 jours) ---------- */
+  function renderChart(daily) {
+    var box = $('visitor-chart');
+    if (!box) return;
+    var NS = 'http://www.w3.org/2000/svg', W = 600, H = 150, padTop = 8, padBottom = 18;
+    var max = Math.max.apply(null, [1].concat(daily.map(function (d) { return Math.max(d.visitors, d.views); })));
+    var slot = W / daily.length, plotH = H - padTop - padBottom;
+    var y = function (v) { return padTop + plotH - (v / max) * plotH; };
+    var svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', window.t('Visiteurs des 30 derniers jours'));
+    (max >= 4 ? [0, 0.5, 1] : [0, 1]).forEach(function (f) {
+      var line = document.createElementNS(NS, 'line');
+      line.setAttribute('x1', 0); line.setAttribute('x2', W); line.setAttribute('y1', y(max * f)); line.setAttribute('y2', y(max * f));
+      line.setAttribute('class', 'chart-grid');
+      svg.append(line);
+      var label = document.createElementNS(NS, 'text');
+      label.setAttribute('x', 2); label.setAttribute('y', y(max * f) - 2); label.setAttribute('class', 'chart-axis');
+      label.textContent = String(Math.round(max * f));
+      svg.append(label);
+    });
+    var points = [];
+    daily.forEach(function (d, i) {
+      var bar = document.createElementNS(NS, 'rect');
+      var h = (d.visitors / max) * plotH;
+      bar.setAttribute('x', i * slot + slot * 0.2); bar.setAttribute('width', slot * 0.6);
+      bar.setAttribute('y', padTop + plotH - h); bar.setAttribute('height', Math.max(h, d.visitors ? 1 : 0));
+      bar.setAttribute('class', 'chart-bar');
+      var title = document.createElementNS(NS, 'title');
+      title.textContent = d.date + ' : ' + d.visitors + ' ' + window.t('visiteurs') + ', ' + d.views + ' ' + window.t('pages vues');
+      bar.append(title);
+      svg.append(bar);
+      points.push((i * slot + slot / 2).toFixed(1) + ',' + y(d.views).toFixed(1));
+    });
+    var poly = document.createElementNS(NS, 'polyline');
+    poly.setAttribute('points', points.join(' ')); poly.setAttribute('class', 'chart-line');
+    svg.append(poly);
+    [[0, 'start'], [daily.length - 1, 'end']].forEach(function (p) {
+      var label = document.createElementNS(NS, 'text');
+      label.setAttribute('x', p[1] === 'start' ? 2 : W - 2); label.setAttribute('y', H - 3);
+      label.setAttribute('text-anchor', p[1]); label.setAttribute('class', 'chart-axis');
+      label.textContent = daily[p[0]].date.slice(5);
+      svg.append(label);
+    });
+    box.replaceChildren(svg);
+    $('chart-total-visitors').textContent = daily.reduce(function (a, d) { return a + d.visitors; }, 0);
+    $('chart-total-views').textContent = daily.reduce(function (a, d) { return a + d.views; }, 0);
+  }
+
+  function renderTopPages(pageViews) {
+    var box = $('top-pages');
+    if (!box) return;
+    box.replaceChildren();
+    var rows = Object.keys(pageViews).map(function (k) { return [k, pageViews[k]]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 5);
+    if (!rows.length) { var p = document.createElement('p'); p.className = 'empty-queue'; p.textContent = window.t('Aucune consultation enregistrée pour le moment.'); box.append(p); return; }
+    rows.forEach(function (r) {
+      var row = document.createElement('div'); row.className = 'programme-stat';
+      var label = document.createElement('span'); label.textContent = r[0] === '/' ? '/index.html' : r[0];
+      var track = document.createElement('span'); track.className = 'programme-track';
+      var bar = document.createElement('span'); bar.style.width = Math.round((r[1] / rows[0][1]) * 100) + '%'; track.append(bar);
+      var n = document.createElement('strong'); n.textContent = r[1];
+      row.append(label, track, n); box.append(row);
+    });
+  }
+
+  /* ---------- Sauvegarde / restauration ---------- */
+  function bindBackup() {
+    var status = $('backup-status');
+    $('backup-download').addEventListener('click', function () {
+      nativeFetch('/api/backup', { credentials: 'same-origin' }).then(function (r) {
+        if (!r.ok) throw new Error('Erreur ' + r.status);
+        return r.blob().then(function (blob) {
+          var link = document.createElement('a');
+          link.href = URL.createObjectURL(blob);
+          link.download = 'sauvegarde-relizane-' + new Date().toISOString().slice(0, 10) + '.json';
+          document.body.append(link); link.click(); link.remove();
+          setTimeout(function () { URL.revokeObjectURL(link.href); }, 1000);
+          setStatus(status, window.t('Sauvegarde téléchargée.'), true);
+        });
+      }).catch(function (e) { setStatus(status, e.message, false); });
+    });
+    $('backup-restore').addEventListener('click', function () {
+      var file = $('backup-file').files[0];
+      if (!file) { setStatus(status, window.t('Choisissez un fichier avant de continuer.'), false); return; }
+      if (!window.confirm(window.t('La restauration remplace les comptes, le catalogue et les statistiques actuels. Continuer ?'))) return;
+      file.text().then(function (text) {
+        return nativeFetch('/api/backup/restore', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: text });
+      }).then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (data) {
+          if (!r.ok) throw new Error(data.error || 'Erreur ' + r.status);
+          window.alert(window.t('Sauvegarde restaurée. Reconnectez-vous.'));
+          window.location.replace('/admin-login.html');
+        });
+      }).catch(function (e) { setStatus(status, e.message, false); });
+    });
+  }
+
   function refreshPrincipal() {
     return Promise.all([api('/api/overview'), api('/api/activity')]).then(function (r) {
             $('visitors-today').textContent = r[0].visitors.todayUniqueVisitors;
       $('visitors-total').textContent = r[0].visitors.totalUniqueVisitors;
       $('views-today').textContent = r[0].visitors.todayPageViews;
       renderSlots(r[0].admins);
+      renderChart(r[0].visitors.daily);
+      renderTopPages(r[0].visitors.pageViews);
       renderActivity(r[1].entries);
     });
   }
@@ -209,6 +317,7 @@
 
   function bindPrincipal() {
     bindGenerator();
+    bindBackup();
     $('principal-console').hidden = false;
     $('refresh-principal').addEventListener('click', refreshPrincipal);
     $('admin-slot-list').addEventListener('click', function (event) {

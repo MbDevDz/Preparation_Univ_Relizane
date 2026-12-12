@@ -5,12 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Administration | Université de Relizane</title>
   <link rel="stylesheet" href="assets/css/style.css">
+  <link rel="stylesheet" href="assets/css/dark.css">
+  <script src="assets/js/theme.js"></script>
   <style>html.auth-pending body { visibility: hidden; }</style>
   <noscript><meta http-equiv="refresh" content="0;url=admin-login.html"></noscript>
   <script src="assets/js/language.js" defer></script>
   <script src="assets/js/catalogue.js" defer></script>
   <script src="assets/js/admin-dashboard.js" defer></script>
   <script src="assets/js/admin-panel.js" defer></script>
+  <script src="assets/js/admin-workflow.js" defer></script>
   <script src="assets/js/motion.js" defer></script>
 </head>
 <body>
@@ -28,6 +31,19 @@
       <div><p class="eyebrow">Administration · Université de Relizane</p><h1>Tableau de bord</h1><p>Suivez la bibliothèque et gérez les ressources de formation.</p></div>
       <a class="button button-dark dashboard-add" href="#add-resource"><span aria-hidden="true">＋</span> Ajouter une ressource</a>
     </section>
+    <section class="workflow" id="workflow" aria-label="Validation et demandes" hidden>
+      <div class="workflow-grid">
+        <section class="principal-panel" id="pending-panel" aria-labelledby="pending-title">
+          <div class="section-heading"><div><p class="eyebrow" id="pending-eyebrow">Validation</p><h3 id="pending-title">Ressources à valider</h3></div><span class="queue-count" id="pending-count">0</span></div>
+          <div class="workflow-list" id="pending-list"></div>
+        </section>
+        <section class="principal-panel" id="requests-panel" aria-labelledby="requests-title">
+          <div class="section-heading"><div><p class="eyebrow">Étudiants</p><h3 id="requests-title">Demandes des étudiants</h3></div><span class="queue-count" id="requests-count">0</span></div>
+          <div class="workflow-filter"><label><input type="checkbox" id="requests-show-done"> <span>Afficher les demandes traitées</span></label></div>
+          <div class="workflow-list" id="requests-list"></div>
+        </section>
+      </div>
+    </section>
 
     <section class="principal-console" id="principal-console" aria-labelledby="principal-title" hidden>
       <div class="section-heading"><div><p class="eyebrow">Contrôle principal</p><h2 id="principal-title">Administration des accès</h2></div></div>
@@ -36,6 +52,13 @@
         <article class="stat-card"><span class="stat-label">Visiteurs uniques cumulés</span><strong id="visitors-total">0</strong><span class="stat-foot">depuis activation du compteur</span></article>
         <article class="stat-card"><span class="stat-label">Pages vues aujourd’hui</span><strong id="views-today">0</strong><span class="stat-foot">pages publiques</span></article>
       </div>
+      <section class="principal-panel chart-panel" aria-labelledby="chart-title">
+        <div class="panel-heading"><span class="step-number">30</span><div><h3 id="chart-title">Visiteurs des 30 derniers jours</h3><p>Barres : visiteurs uniques par jour. Ligne : pages vues.</p></div></div>
+        <div class="visitor-chart" id="visitor-chart"></div>
+        <div class="chart-legend"><span><i class="legend-bar"></i> <span id="chart-total-visitors">0</span> <span>visiteurs sur 30 jours</span></span><span><i class="legend-line"></i> <span id="chart-total-views">0</span> <span>pages vues</span></span></div>
+        <h4 class="chart-subtitle">Pages les plus visitées</h4>
+        <div class="programme-stats" id="top-pages"></div>
+      </section>
       <section class="principal-panel generate-panel" aria-labelledby="generate-title">
         <div class="panel-heading"><span class="step-number">★</span><div><h3 id="generate-title">Générer les accès des 5 parcours</h3><p>Un clic crée l’identifiant et le mot de passe de L1, L2, L3, M1 et M2.</p></div></div>
         <div class="generate-actions">
@@ -64,6 +87,15 @@
           </form>
         </section>
       </div>
+      <section class="principal-panel backup-panel" aria-labelledby="backup-title">
+        <div class="panel-heading"><span class="step-number">⤓</span><div><h3 id="backup-title">Sauvegarde et restauration</h3><p>La sauvegarde contient les comptes, le catalogue, les annonces, les statistiques et l’activité. Les fichiers PDF et vidéos restent dans le dossier <code>fichiers/</code> : copiez-le aussi.</p></div></div>
+        <div class="generate-actions">
+          <button class="button button-dark" id="backup-download" type="button">Télécharger une sauvegarde</button>
+          <label class="backup-restore"><span>Restaurer depuis un fichier</span><input type="file" id="backup-file" accept=".json,application/json"></label>
+          <button class="button button-outline" id="backup-restore" type="button">Restaurer</button>
+        </div>
+        <p class="form-status" id="backup-status" role="status" aria-live="polite"></p>
+      </section>
       <section class="principal-panel activity-panel" aria-labelledby="activity-title"><div class="section-heading"><div><p class="eyebrow">Traçabilité</p><h3 id="activity-title">Activité des administrateurs</h3></div><button class="button button-outline" id="refresh-principal" type="button">↻ Actualiser</button></div><div class="activity-list" id="activity-list" aria-live="polite"></div></section>
     </section>
 
@@ -76,6 +108,7 @@
         <article class="stat-card"><span class="stat-label">Vidéos</span><strong id="stat-videos">0</strong><span class="stat-foot">cours filmés</span></article>
       </div>
       <div class="programme-overview" aria-labelledby="programme-overview-title"><h3 id="programme-overview-title">Ressources par parcours</h3><div class="programme-stats" id="programme-stats"></div></div>
+      <div class="programme-overview top-resources" aria-labelledby="top-resources-title"><h3 id="top-resources-title">Ressources les plus consultées</h3><div class="programme-stats" id="top-resources"></div></div>
       <div class="semester-overview" aria-label="Ressources par semestre"><div><span>Semestre 1</span><strong id="semester-1-count">0</strong></div><div><span>Semestre 2</span><strong id="semester-2-count">0</strong></div><div><span>Non précisé</span><strong id="semester-unspecified-count">0</strong></div></div>
     </section>
 
@@ -84,12 +117,31 @@
       <div class="dashboard-filters">
         <label class="search-field"><span aria-hidden="true">⌕</span><span class="sr-only">Rechercher une ressource</span><input id="admin-search" type="search" placeholder="Titre, description ou fichier…"></label>
         <label><span class="sr-only">Filtrer par rubrique</span><select id="admin-category-filter"><option value="">Toutes les rubriques</option><option value="matieres">Matières</option><option value="annales">Annales</option><option value="videos">Vidéos</option></select></label>
-        <label><span class="sr-only">Filtrer par type pédagogique</span><select id="admin-type-filter"><option value="">Tous les types</option><option value="cours">Cours</option><option value="td">TD</option><option value="tp">TP</option><option value="examen">Examen</option><option value="video">Vidéo</option></select></label>
+        <label><span class="sr-only">Filtrer par type pédagogique</span><select id="admin-type-filter"><option value="">Tous les types</option><option value="cours">Cours</option><option value="td">TD</option><option value="tp">TP</option><option value="examen">Examen</option><option value="correction">Correction</option><option value="video">Vidéo</option></select></label>
         <label><span class="sr-only">Filtrer par parcours</span><select id="admin-program-filter"><option value="">Tous les parcours</option><option value="licence-1">L1 · Tronc commun Mathématiques + Informatique</option><option value="licence-2">L2 · Systèmes informatiques</option><option value="licence-3">L3 · Systèmes informatiques</option><option value="master-1-ia">M1 · Intelligence artificielle</option><option value="master-2-ia">M2 · Intelligence artificielle</option></select></label>
         <label><span class="sr-only">Filtrer par semestre</span><select id="admin-semester-filter"><option value="">Tous les semestres</option><option value="semestre-1">Semestre 1</option><option value="semestre-2">Semestre 2</option><option value="non-precise">Semestre non précisé</option></select></label>
         <span class="result-count" id="filtered-count">0 ressource</span>
       </div>
       <div class="queue-list dashboard-resource-list" id="queue-list" aria-live="polite"><p class="empty-queue">Chargement du catalogue…</p></div>
+    </section>
+
+    <section class="announcement-admin" id="announcements-admin" aria-labelledby="announce-title">
+      <div class="section-heading"><div><p class="eyebrow">Communication</p><h2 id="announce-title">Annonces</h2></div></div>
+      <div class="announcement-layout">
+        <form class="announcement-form" id="announcement-form">
+          <label><span>Message en français</span><textarea name="fr" rows="2" maxlength="300" placeholder="Ex. Examen de Systèmes d’exploitation le 20 janvier"></textarea></label>
+          <label><span>Message en anglais</span><textarea name="en" rows="2" maxlength="300" placeholder="e.g. Operating Systems exam on 20 January"></textarea></label>
+          <label><span>Message en arabe</span><textarea name="ar" rows="2" maxlength="300" dir="rtl"></textarea></label>
+          <div class="announcement-row">
+            <label><span>Destinataires</span><select name="programme" id="announce-programme"></select></label>
+            <label><span>Importance</span><select name="level"><option value="info">Information</option><option value="important">Important</option></select></label>
+            <label><span>Affichée jusqu’au <small>(facultatif)</small></span><input name="expiresAt" type="date"></label>
+          </div>
+          <button class="button button-dark" id="announcement-submit" type="submit">Publier l’annonce</button>
+          <p class="form-status" id="announcement-status" role="status" aria-live="polite"></p>
+        </form>
+        <div class="announcement-list" id="announcement-list" aria-live="polite"></div>
+      </div>
     </section>
 
     <section class="admin-add-section" id="add-resource" aria-labelledby="add-resource-title">
@@ -98,12 +150,6 @@
         <section class="admin-form-panel" aria-labelledby="form-title">
           <div class="panel-heading"><span class="step-number">＋</span><div><h3 id="form-title">Informations du fichier</h3><p>Les fichiers acceptés sont PDF, Word et MP4.</p></div></div>
           <form id="resource-form">
-            <label class="form-label" for="resource-title">Titre affiché</label>
-            <input id="resource-title" name="title" type="text" maxlength="100" placeholder="Ex. Analyse numérique — chapitre 1" required>
-            <label class="form-label" for="resource-category">Rubrique</label>
-            <select id="resource-category" name="category" required><option value="matieres">Matières</option><option value="annales">Annales</option><option value="videos">Vidéos</option></select>
-            <label class="form-label" for="resource-type">Type de ressource</label>
-            <select id="resource-type" name="type" required><option value="cours">Cours</option><option value="td">TD</option><option value="tp">TP</option><option value="examen">Examen</option><option value="video">Vidéo</option></select>
             <label class="form-label" for="resource-module">Module</label>
             <input id="resource-module" name="module" type="text" maxlength="100" placeholder="Ex. Algorithmique avancée" required>
             <label class="form-label" for="resource-programme">Niveau ou spécialité</label>
@@ -112,9 +158,11 @@
             <select id="resource-semester" name="semester" required><option value="semestre-1">Semestre 1</option><option value="semestre-2">Semestre 2</option></select>
             <label class="form-label" for="resource-description">Description <span>(facultatif)</span></label>
             <textarea id="resource-description" name="description" rows="3" maxlength="240" placeholder="Matière, année ou quelques précisions"></textarea>
-            <label class="form-label" for="resource-file">Choisir le fichier</label>
-            <input id="resource-file" name="file" type="file" accept=".pdf,.doc,.docx,.mp4,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,video/mp4" required>
-            <p class="field-hint">Le fichier est envoyé uniquement au serveur lancé sur cet ordinateur.</p>
+            <label class="form-label" for="resource-file">Fichiers du module</label>
+            <input id="resource-file" name="file" type="file" multiple accept=".pdf,.doc,.docx,.mp4,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,video/mp4">
+            <p class="field-hint">Choisissez plusieurs fichiers à la fois : cours, TD, TP, corrigés… Précisez ensuite le type de chacun.</p>
+            <div class="file-rows" id="file-rows"></div>
+            <p class="field-hint review-hint" id="review-hint" hidden>Vos envois sont vérifiés par l’administrateur principal avant d’être visibles par les étudiants.</p>
             <button class="button button-dark" id="submit-resource" type="submit" disabled>Enregistrer la ressource <span aria-hidden="true">＋</span></button>
             <p class="form-status" id="form-status" role="status" aria-live="polite"></p>
           </form>
@@ -123,6 +171,22 @@
       </div>
     </section>
   </main>
+  <dialog class="edit-dialog" id="edit-dialog" aria-labelledby="edit-title">
+    <form id="edit-form" class="edit-form">
+      <h3 id="edit-title">Modifier la ressource</h3>
+      <label><span>Titre affiché</span><input name="title" type="text" maxlength="100" required></label>
+      <label><span>Module</span><input name="module" type="text" maxlength="100" required></label>
+      <div class="announcement-row">
+        <label><span>Type de ressource</span><select name="type"><option value="cours">Cours</option><option value="td">TD</option><option value="tp">TP</option><option value="examen">Examen</option><option value="correction">Correction</option><option value="video">Vidéo</option></select></label>
+        <label><span>Semestre</span><select name="semester"><option value="semestre-1">Semestre 1</option><option value="semestre-2">Semestre 2</option></select></label>
+      </div>
+      <label><span>Niveau ou spécialité</span><select name="programme" id="edit-programme"><option value="licence-1">L1 · Tronc commun Mathématiques + Informatique</option><option value="licence-2">L2 · Systèmes informatiques</option><option value="licence-3">L3 · Systèmes informatiques</option><option value="master-1-ia">M1 · Intelligence artificielle</option><option value="master-2-ia">M2 · Intelligence artificielle</option></select></label>
+      <label><span>Description <small>(facultatif)</small></span><textarea name="description" rows="2" maxlength="240"></textarea></label>
+      <label><span>Remplacer le fichier <small>(même format, facultatif)</small></span><input name="file" type="file" id="edit-file"></label>
+      <p class="form-status" id="edit-status" role="status" aria-live="polite"></p>
+      <div class="edit-actions"><button class="button button-outline" type="button" id="edit-cancel">Annuler</button><button class="button button-dark" type="submit" id="edit-save">Enregistrer les modifications</button></div>
+    </form>
+  </dialog>
   <footer class="site-footer"><a class="footer-brand" href="index.html">Administration · Université de Relizane</a><p>Les fichiers restent sur votre appareil.</p><a href="index.html">Espace visiteurs</a></footer>
 </body>
 </html>
