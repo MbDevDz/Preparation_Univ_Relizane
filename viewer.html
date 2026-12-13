@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1f2429">
+  <title>Lecteur PDF | Université de Relizane</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="assets/css/style.css">
+  <script src="assets/js/catalogue.js" defer></script>
+  <script src="assets/js/learning.js" defer></script>
+  <script src="assets/js/viewer.js" defer></script>
+  <script src="assets/js/pwa.js" defer></script>
+</head>
+<body class="viewer-body">
+  <div class="viewer-bar" id="viewer-bar" role="toolbar" aria-label="Lecteur PDF">
+    <a id="v-back" href="modules.html" aria-label="Retour">←</a>
+    <span class="viewer-title" id="v-title"></span>
+    <button type="button" id="v-done">✓</button>
+    <a id="v-open" href="#" target="_blank" rel="noopener">↗</a>
+    <a id="v-download" href="#" download>⬇</a>
+  </div>
+  <main class="viewer-stage viewer-native" id="v-stage"><p class="viewer-status" id="v-status">…</p></main>
+</body>
+</html>

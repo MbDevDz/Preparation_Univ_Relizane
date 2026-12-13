@@ -1,7 +1,8 @@
 const http = require('node:http');
 const path = require('node:path');
 const { constants, createReadStream, createWriteStream, promises: fs } = require('node:fs');
-const { randomBytes, randomInt, randomUUID, scryptSync, timingSafeEqual } = require('node:crypto');
+const { createHash, randomBytes, randomInt, randomUUID, scryptSync, timingSafeEqual } = require('node:crypto');
+const zlib = require('node:zlib');
 const { Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 
@@ -25,6 +26,12 @@ const announcementsPath = path.join(dataDirectory, 'announcements.json');
 const pendingPath = path.join(dataDirectory, 'pending.json');
 const requestsPath = path.join(dataDirectory, 'requests.json');
 const pendingDirectory = path.join(dataDirectory, 'pending');
+const examsPath = path.join(dataDirectory, 'exams.json');
+const messagesPath = path.join(dataDirectory, 'messages.json');
+const backupsDirectory = path.join(dataDirectory, 'backups');
+const temporaryDirectory = path.join(dataDirectory, 'tmp');
+const publicExamsPath = path.join(rootDirectory, 'assets', 'js', 'exams.js');
+const examKinds = new Set(['examen', 'rattrapage', 'controle', 'tp']);
 const requestAttempts = new Map();
 const maximumRequestsPerHour = 5;
 const publicAnnouncementsPath = path.join(rootDirectory, 'assets', 'js', 'announcements.js');
@@ -71,6 +78,8 @@ let visitorStore;
 let statsStore;
 let announcementStore;
 let pendingStore;
+let examStore;
+let messageStore;
 let requestStore;
 
 function sendJson(response, status, value) {
@@ -173,7 +182,15 @@ async function initializePrivateStores() {
   requestStore = await readJsonFile(requestsPath, { items: [] });
   if (!Array.isArray(pendingStore.items)) pendingStore = { items: [] };
   if (!Array.isArray(requestStore.items)) requestStore = { items: [] };
+  examStore = await readJsonFile(examsPath, { items: [] });
+  messageStore = await readJsonFile(messagesPath, { items: [] });
+  if (!Array.isArray(examStore.items)) examStore = { items: [] };
+  if (!Array.isArray(messageStore.items)) messageStore = { items: [] };
   await fs.mkdir(pendingDirectory, { recursive: true, mode: 0o700 });
+  await fs.mkdir(backupsDirectory, { recursive: true, mode: 0o700 });
+  await fs.rm(temporaryDirectory, { recursive: true, force: true });
+  await fs.mkdir(temporaryDirectory, { recursive: true, mode: 0o700 });
+  await writePublicExams();
   try {
     await fs.access(publicAnnouncementsPath);
   } catch {
@@ -262,7 +279,7 @@ async function handleVisitorCount(request, response) {
   }
   try {
     const body = await readJsonBody(request, 1024);
-    const allowedPages = new Set(['/', '/index.html', '/matieres.html', '/annales.html', '/videos.html']);
+    const allowedPages = new Set(['/', '/index.html', '/matieres.html', '/annales.html', '/videos.html', '/modules.html', '/request.html', '/calendar.html', '/viewer.html']);
     const page = allowedPages.has(body.page) ? body.page : '/index.html';
     const cookies = parseCookies(request);
     let visitorId = cookies.relizane_visitor;
@@ -274,6 +291,8 @@ async function handleVisitorCount(request, response) {
     if (!day.visitorIds.includes(visitorId)) day.visitorIds.push(visitorId);
     if (!visitorStore.visitorIds.includes(visitorId)) visitorStore.visitorIds.push(visitorId);
     day.pageViews[page] = (day.pageViews[page] || 0) + 1;
+    if (!Array.isArray(day.hours) || day.hours.length !== 24) day.hours = new Array(24).fill(0);
+    day.hours[new Date().getHours()] += 1;
     visitorStore.days[dayKey] = day;
     await writeJsonAtomic(visitorsPath, visitorStore);
 
@@ -625,6 +644,9 @@ function protectAdminRoute(request, response, pathname) {
     && !(pathname === '/api/announcements' || pathname === '/api/backup' || pathname === '/api/backup/restore')
     && !(pathname === '/api/admins' || pathname.startsWith('/api/admins/'))
     && !(pathname === '/api/pending' || pathname.startsWith('/api/pending/'))
+    && !['/api/exams', '/api/import'].includes(pathname)
+    && !(pathname === '/api/messages' || pathname.startsWith('/api/messages/'))
+    && !(pathname === '/api/backups' || pathname.startsWith('/api/backups/'))
     && !(pathname === '/api/requests' && request.method === 'GET')
     && !pathname.startsWith('/api/requests/')
     && !['/api/profile', '/api/overview', '/api/activity'].includes(pathname)) {
@@ -670,9 +692,42 @@ async function writeCatalogue(catalogue) {
   await fs.rename(temporaryPath, cataloguePath);
 }
 
-async function receiveUpload(request, targetPath) {
+function contentMatchesExtension(extension, head) {
+  if (extension === '.pdf') return head.subarray(0, 5).toString('latin1') === '%PDF-';
+  if (extension === '.docx') return head.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
+  if (extension === '.doc') return head.subarray(0, 4).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0]));
+  if (extension === '.mp4') return head.subarray(4, 8).toString('latin1') === 'ftyp';
+  return false;
+}
+
+function normalizeName(value) {
+  return String(value || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9؀-ۿ]+/g, '');
+}
+
+function inspectIncoming(info, extension, catalogue) {
+  if (!contentMatchesExtension(extension, info.head)) {
+    throw Object.assign(new Error('Le contenu du fichier ne correspond pas à son format (' + extension + ').'), { statusCode: 400 });
+  }
+  const twin = catalogue.find((item) => item.sha256 === info.sha256) || pendingStore.items.find((item) => item.status === 'pending' && item.sha256 === info.sha256);
+  if (twin) {
+    throw Object.assign(new Error('Ce fichier est identique à « ' + twin.title + ' » déjà présent.'), { statusCode: 409 });
+  }
+}
+
+function similarityWarnings(catalogue, meta, bytes, extension) {
+  const warnings = [];
+  const key = normalizeName(meta.title) + '|' + normalizeName(meta.module);
+  const similar = catalogue.find((item) => normalizeName(item.title) + '|' + normalizeName(item.module) === key && item.programme === meta.programme);
+  if (similar) warnings.push('Un document au titre très proche existe déjà : « ' + similar.title + ' ».');
+  if (extension !== '.mp4' && bytes > 200 * 1024 * 1024) warnings.push('Ce document est très volumineux (plus de 200 Mo).');
+  return warnings;
+}
+
+async function receiveUpload(request, targetPath, inspect) {
   const temporaryPath = `${targetPath}.${randomUUID()}.upload`;
   let bytesReceived = 0;
+  const hash = createHash('sha256');
+  let head = Buffer.alloc(0);
   const sizeGuard = new Transform({
     transform(chunk, encoding, callback) {
       bytesReceived += chunk.length;
@@ -680,6 +735,8 @@ async function receiveUpload(request, targetPath) {
         callback(Object.assign(new Error('Le fichier dépasse la limite de 1 Go.'), { statusCode: 413 }));
         return;
       }
+      hash.update(chunk);
+      if (head.length < 16) head = Buffer.concat([head, chunk.subarray(0, 16 - head.length)]);
       callback(null, chunk);
     }
   });
@@ -689,7 +746,10 @@ async function receiveUpload(request, targetPath) {
     if (bytesReceived === 0) {
       throw Object.assign(new Error('Le fichier est vide.'), { statusCode: 400 });
     }
+    const info = { bytes: bytesReceived, sha256: hash.digest('hex'), head };
+    if (inspect) inspect(info);
     await fs.copyFile(temporaryPath, targetPath, constants.COPYFILE_EXCL);
+    return info;
   } finally {
     await fs.rm(temporaryPath, { force: true });
   }
@@ -744,21 +804,23 @@ async function saveResource(request, response, requestUrl, actor) {
       const id = randomUUID();
       const storedPath = path.join(pendingDirectory, `${id}${extension}`);
       await fs.mkdir(pendingDirectory, { recursive: true });
-      await receiveUpload(request, storedPath);
+      const info = await receiveUpload(request, storedPath, (details) => inspectIncoming(details, extension, catalogue));
+      const warnings = similarityWarnings(catalogue, { title, module: moduleName, programme }, info.bytes, extension);
       const item = {
-        id, status: 'pending', title, module: moduleName, category, type, programme, semester, description, file, href,
+        id, status: 'pending', sha256: info.sha256, title, module: moduleName, category, type, programme, semester, description, file, href,
         storedAs: `${id}${extension}`, submittedBy: actor.id, submittedByName: actor.profile?.fullName || actor.username, submittedAt: new Date().toISOString()
       };
       pendingStore.items.push(item);
       await writeJsonAtomic(pendingPath, pendingStore);
       await logActivity(actor, 'resource_submitted', { title, module: moduleName, category, type, programme, semester, href });
-      sendJson(response, 202, { pending: true, resource: { title, module: moduleName, href, type } });
+      sendJson(response, 202, { pending: true, warnings, resource: { title, module: moduleName, href, type } });
       return;
     }
 
     await fs.mkdir(folderPath, { recursive: true });
-    await receiveUpload(request, targetPath);
-    const resource = { title, module: moduleName, category, type, programme, semester, description, file, href, addedAt: new Date().toISOString() };
+    const info = await receiveUpload(request, targetPath, (details) => inspectIncoming(details, extension, catalogue));
+    const warnings = similarityWarnings(catalogue, { title, module: moduleName, programme }, info.bytes, extension);
+    const resource = { title, module: moduleName, category, type, programme, semester, description, file, href, sha256: info.sha256, addedAt: new Date().toISOString() };
     try {
       await writeCatalogue([...catalogue, resource]);
     } catch (error) {
@@ -766,10 +828,10 @@ async function saveResource(request, response, requestUrl, actor) {
       throw error;
     }
     await logActivity(actor, 'resource_created', { title, module: moduleName, category, type, programme, semester, href });
-    sendJson(response, 201, { resource });
+    sendJson(response, 201, { resource, warnings });
   } catch (error) {
     const status = error.code === 'EEXIST' ? 409 : error.statusCode || 500;
-    sendJson(response, status, { error: status === 409 ? 'Un fichier portant ce nom existe déjà.' : error.message });
+    sendJson(response, status, { error: error.code === 'EEXIST' ? 'Un fichier portant ce nom existe déjà.' : error.message });
   }
 }
 
@@ -921,7 +983,7 @@ async function handlePending(request, response, requestUrl) {
     await fs.copyFile(storedPath, targetPath, constants.COPYFILE_EXCL);
     const resource = {
       title: item.title, module: item.module, category: item.category, type: item.type, programme: item.programme,
-      semester: item.semester, description: item.description, file: item.file, href: item.href, addedAt: new Date().toISOString()
+      semester: item.semester, description: item.description, file: item.file, href: item.href, sha256: item.sha256, addedAt: new Date().toISOString()
     };
     try {
       await writeCatalogue([...catalogue, resource]);
@@ -1010,6 +1072,391 @@ async function handleRequests(request, response, requestUrl) {
   }
   await writeJsonAtomic(requestsPath, requestStore);
   sendJson(response, 200, { item });
+}
+
+/* ---------- Calendrier des examens ---------- */
+async function writePublicExams() {
+  const limit = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  const items = examStore.items.filter((item) => item.date >= limit)
+    .sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')))
+    .map(({ programme, module, kind, date, time, room, note }) => ({ programme, module, kind, date, time, room, note }));
+  await fs.writeFile(publicExamsPath, `window.EXAMS = ${JSON.stringify(items, null, 2)};\n`, 'utf8');
+}
+
+function validDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+async function handleExams(request, response, requestUrl) {
+  const admin = getSessionAdmin(request);
+  if (!admin) { sendJson(response, 401, { error: 'Connexion administrateur requise.' }); request.resume(); return; }
+  const visible = (item) => admin.role === 'principal' || item.programme === admin.programme;
+  if (request.method === 'GET') {
+    sendJson(response, 200, { items: examStore.items.filter(visible).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || ''))) });
+    return;
+  }
+  if (!sameOrigin(request)) { sendJson(response, 403, { error: 'Origine refusée.' }); request.resume(); return; }
+  if (request.method === 'POST') {
+    try {
+      const body = await readJsonBody(request, 4096);
+      const programme = admin.role === 'principal' ? String(body.programme || '') : admin.programme;
+      const moduleName = String(body.module || '').trim();
+      const kind = String(body.kind || 'examen');
+      const date = String(body.date || '');
+      const time = String(body.time || '');
+      const room = String(body.room || '').trim().slice(0, 40);
+      const note = String(body.note || '').trim().slice(0, 200);
+      if (!programmes.has(programme) || !moduleName || moduleName.length > 100 || !examKinds.has(kind) || !validDate(date) || (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))) {
+        sendJson(response, 400, { error: 'Parcours, module, type, date ou heure invalide.' });
+        return;
+      }
+      const item = { id: randomUUID(), programme, module: moduleName, kind, date, time, room, note, authorId: admin.id, createdAt: new Date().toISOString() };
+      examStore.items.push(item);
+      await writeJsonAtomic(examsPath, examStore);
+      await writePublicExams();
+      await logActivity(admin, 'exam_created', { module: moduleName, programme, date, kind });
+      sendJson(response, 201, { item });
+    } catch (error) {
+      sendJson(response, error.statusCode || 400, { error: error.message });
+    }
+    return;
+  }
+  if (request.method === 'DELETE') {
+    const id = requestUrl.searchParams.get('id') || '';
+    const item = examStore.items.find((entry) => entry.id === id);
+    if (!item) { sendJson(response, 404, { error: 'Date introuvable.' }); return; }
+    if (!visible(item)) { sendJson(response, 403, { error: 'Cette date appartient à un autre parcours.' }); return; }
+    examStore.items = examStore.items.filter((entry) => entry.id !== id);
+    await writeJsonAtomic(examsPath, examStore);
+    await writePublicExams();
+    await logActivity(admin, 'exam_deleted', { module: item.module, programme: item.programme, date: item.date });
+    sendJson(response, 200, { removed: true });
+    return;
+  }
+  sendJson(response, 405, { error: 'Méthode non prise en charge.' });
+  request.resume();
+}
+
+/* ---------- Messages entre administrateurs ---------- */
+function messageVisibleTo(admin, message) {
+  return message.from === admin.id || message.to === admin.id || message.to === 'all' || (admin.role === 'principal' && message.to === 'principal');
+}
+
+async function handleMessages(request, response, requestUrl) {
+  const admin = getSessionAdmin(request);
+  if (!admin) { sendJson(response, 401, { error: 'Connexion administrateur requise.' }); request.resume(); return; }
+  const mine = admin.role === 'principal' ? 'principal' : admin.id;
+  const nameOf = (id) => id === 'all' ? 'Tous les administrateurs' : (adminStore.admins.find((entry) => entry.id === id)?.profile?.fullName || adminStore.admins.find((entry) => entry.id === id)?.username || id);
+  if (request.method === 'GET') {
+    const items = messageStore.items.filter((message) => messageVisibleTo(admin, message)).slice(-100).reverse().map((message) => ({
+      ...message, fromName: nameOf(message.from), toName: nameOf(message.to),
+      unread: message.from !== admin.id && !message.readBy.includes(admin.id)
+    }));
+    const recipients = admin.role === 'principal'
+      ? adminStore.admins.filter((entry) => entry.role !== 'principal' && entry.status === 'approved').map((entry) => ({ id: entry.id, name: entry.profile?.fullName || entry.username, programme: entry.programme }))
+      : [{ id: 'principal', name: 'Administrateur principal', programme: null }];
+    sendJson(response, 200, { items, recipients, unread: items.filter((message) => message.unread).length });
+    return;
+  }
+  if (!sameOrigin(request)) { sendJson(response, 403, { error: 'Origine refusée.' }); request.resume(); return; }
+  if (request.method === 'POST' && requestUrl.pathname === '/api/messages') {
+    try {
+      const body = await readJsonBody(request, 4096);
+      const text = String(body.text || '').trim();
+      let to = String(body.to || '');
+      if (admin.role !== 'principal') to = 'principal';
+      else if (to !== 'all' && !adminStore.admins.some((entry) => entry.id === to && entry.role !== 'principal' && entry.status === 'approved')) {
+        sendJson(response, 400, { error: 'Destinataire invalide.' });
+        return;
+      }
+      if (text.length < 2 || text.length > 500) { sendJson(response, 400, { error: 'Le message doit contenir entre 2 et 500 caractères.' }); return; }
+      const message = { id: randomUUID(), from: mine, to, text, createdAt: new Date().toISOString(), readBy: [mine] };
+      messageStore.items.push(message);
+      if (messageStore.items.length > 500) messageStore.items = messageStore.items.slice(-500);
+      await writeJsonAtomic(messagesPath, messageStore);
+      sendJson(response, 201, { message });
+    } catch (error) {
+      sendJson(response, error.statusCode || 400, { error: error.message });
+    }
+    return;
+  }
+  const match = requestUrl.pathname.match(/^\/api\/messages\/([a-f0-9-]{36})(?:\/(read))?$/i);
+  const message = match && messageStore.items.find((entry) => entry.id === match[1]);
+  if (!message || !messageVisibleTo(admin, message)) { sendJson(response, 404, { error: 'Message introuvable.' }); request.resume(); return; }
+  if (match[2] === 'read' && request.method === 'POST') {
+    request.resume();
+    if (!message.readBy.includes(mine)) { message.readBy.push(mine); await writeJsonAtomic(messagesPath, messageStore); }
+    sendJson(response, 200, { read: true });
+    return;
+  }
+  if (!match[2] && request.method === 'DELETE') {
+    if (message.from !== mine && admin.role !== 'principal') { sendJson(response, 403, { error: 'Vous ne pouvez supprimer que vos messages.' }); return; }
+    messageStore.items = messageStore.items.filter((entry) => entry.id !== message.id);
+    await writeJsonAtomic(messagesPath, messageStore);
+    sendJson(response, 200, { removed: true });
+    return;
+  }
+  sendJson(response, 405, { error: 'Action non prise en charge.' });
+  request.resume();
+}
+
+/* ---------- Sauvegardes automatiques ---------- */
+async function buildBackup() {
+  return {
+    version: 1, createdAt: new Date().toISOString(),
+    admins: adminStore, activity: activityStore, visitors: visitorStore, stats: statsStore,
+    announcements: announcementStore, pending: pendingStore, requests: requestStore, exams: examStore, messages: messageStore,
+    catalogue: await readCatalogue()
+  };
+}
+
+async function pruneBackups() {
+  const names = (await fs.readdir(backupsDirectory)).filter((name) => /^(auto|manual)-[0-9-]+\.json$/.test(name));
+  for (const prefix of [['auto-', 7], ['manual-', 10]]) {
+    const group = names.filter((name) => name.startsWith(prefix[0])).sort().reverse();
+    for (const stale of group.slice(prefix[1])) await fs.rm(path.join(backupsDirectory, stale), { force: true });
+  }
+}
+
+async function ensureDailyBackup() {
+  try {
+    const name = `auto-${new Date().toISOString().slice(0, 10)}.json`;
+    const target = path.join(backupsDirectory, name);
+    try { await fs.access(target); } catch {
+      await fs.writeFile(target, JSON.stringify(await buildBackup()), { encoding: 'utf8', mode: 0o600 });
+      await pruneBackups();
+    }
+    await writePublicExams();
+  } catch (error) {
+    console.error('Sauvegarde automatique impossible :', error.message);
+  }
+}
+
+async function handleBackups(request, response, requestUrl) {
+  const principal = requirePrincipal(request, response);
+  if (!principal) { request.resume(); return; }
+  if (request.method === 'GET' && requestUrl.pathname === '/api/backups') {
+    const names = (await fs.readdir(backupsDirectory)).filter((name) => /^(auto|manual)-[0-9-]+\.json$/.test(name)).sort().reverse();
+    const items = [];
+    for (const name of names) { const stats = await fs.stat(path.join(backupsDirectory, name)); items.push({ name, size: stats.size, createdAt: stats.mtime.toISOString() }); }
+    sendJson(response, 200, { items });
+    return;
+  }
+  if (request.method === 'POST' && requestUrl.pathname === '/api/backups') {
+    request.resume();
+    if (!sameOrigin(request)) { sendJson(response, 403, { error: 'Origine refusée.' }); return; }
+    const name = `manual-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.json`;
+    await fs.writeFile(path.join(backupsDirectory, name), JSON.stringify(await buildBackup()), { encoding: 'utf8', mode: 0o600 });
+    await pruneBackups();
+    await logActivity(principal, 'backup_saved', { name });
+    sendJson(response, 201, { name });
+    return;
+  }
+  const match = requestUrl.pathname.match(/^\/api\/backups\/((?:auto|manual)-[0-9-]+\.json)$/);
+  if (request.method === 'GET' && match) {
+    try {
+      const data = await fs.readFile(path.join(backupsDirectory, match[1]));
+      response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Disposition': `attachment; filename="${match[1]}"` });
+      response.end(data);
+      await logActivity(principal, 'backup_downloaded', { name: match[1] });
+    } catch { sendJson(response, 404, { error: 'Sauvegarde introuvable.' }); }
+    return;
+  }
+  sendJson(response, 405, { error: 'Action non prise en charge.' });
+  request.resume();
+}
+
+/* ---------- Import d'une archive ZIP ---------- */
+const importPrograms = { l1: 'licence-1', l2: 'licence-2', l3: 'licence-3', m1: 'master-1-ia', m2: 'master-2-ia' };
+const importTypes = { cours: 'cours', cm: 'cours', td: 'td', tp: 'tp', exam: 'examen', examen: 'examen', corrige: 'correction', correction: 'correction', video: 'video' };
+const importTypeLabels = { cours: 'Cours', td: 'TD', tp: 'TP', examen: 'Examen', correction: 'Correction', video: 'Vidéo' };
+
+function parseImportName(baseName) {
+  const extension = path.extname(baseName).toLowerCase();
+  const stem = baseName.slice(0, baseName.length - extension.length);
+  const parts = stem.split('_').map((part) => part.trim()).filter(Boolean);
+  if (!allowedExtensions.has(extension)) return { error: 'Format non accepté (PDF, DOC, DOCX, MP4).' };
+  if (parts.length < 4) return { error: 'Nom non reconnu. Attendu : L2_S1_Module_TD1.pdf' };
+  const programme = importPrograms[parts[0].toLowerCase()];
+  const semesterMatch = parts[1].toLowerCase().match(/^s([12])$/);
+  const typeMatch = parts[parts.length - 1].normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().match(/^([a-z]+)(\d*)$/);
+  const baseType = typeMatch && importTypes[typeMatch[1]];
+  if (!programme || !semesterMatch || !baseType) return { error: 'Nom non reconnu. Attendu : L2_S1_Module_TD1.pdf' };
+  const type = extension === '.mp4' ? 'video' : baseType;
+  const moduleName = parts.slice(2, -1).join(' ');
+  const title = `${moduleName} — ${importTypeLabels[type]}${typeMatch[2] ? ' ' + typeMatch[2] : ''}`;
+  if (!moduleName || moduleName.length > 100 || title.length > 100) return { error: 'Module ou titre trop long.' };
+  const category = type === 'video' ? 'videos' : type === 'examen' ? 'annales' : 'matieres';
+  return { programme, semester: `semestre-${semesterMatch[1]}`, type, category, module: moduleName, title, file: normalizeFilename(baseName), extension };
+}
+
+async function readZipEntries(zipPath) {
+  const handle = await fs.open(zipPath, 'r');
+  try {
+    const { size } = await handle.stat();
+    if (size < 22) throw Object.assign(new Error('Archive ZIP invalide.'), { statusCode: 400 });
+    const tailLength = Math.min(size, 66000);
+    const tail = Buffer.alloc(tailLength);
+    await handle.read(tail, 0, tailLength, size - tailLength);
+    let eocd = -1;
+    for (let index = tailLength - 22; index >= 0; index -= 1) { if (tail.readUInt32LE(index) === 0x06054b50) { eocd = index; break; } }
+    if (eocd < 0) throw Object.assign(new Error('Archive ZIP invalide.'), { statusCode: 400 });
+    const count = tail.readUInt16LE(eocd + 10);
+    const directorySize = tail.readUInt32LE(eocd + 12);
+    const directoryOffset = tail.readUInt32LE(eocd + 16);
+    if (count === 0xffff || directoryOffset === 0xffffffff || directorySize > 8 * 1024 * 1024) throw Object.assign(new Error('Archive ZIP64 ou trop volumineuse non prise en charge.'), { statusCode: 400 });
+    if (count > 300) throw Object.assign(new Error('Maximum 300 fichiers par archive.'), { statusCode: 400 });
+    const directory = Buffer.alloc(directorySize);
+    await handle.read(directory, 0, directorySize, directoryOffset);
+    const entries = [];
+    let cursor = 0;
+    for (let index = 0; index < count; index += 1) {
+      if (directory.readUInt32LE(cursor) !== 0x02014b50) throw Object.assign(new Error('Archive ZIP corrompue.'), { statusCode: 400 });
+      const flags = directory.readUInt16LE(cursor + 8);
+      const nameLength = directory.readUInt16LE(cursor + 28);
+      const extraLength = directory.readUInt16LE(cursor + 30);
+      const commentLength = directory.readUInt16LE(cursor + 32);
+      const name = directory.toString((flags & 0x800) ? 'utf8' : 'utf8', cursor + 46, cursor + 46 + nameLength);
+      entries.push({
+        name, flags, method: directory.readUInt16LE(cursor + 10), compressedSize: directory.readUInt32LE(cursor + 20),
+        size: directory.readUInt32LE(cursor + 24), offset: directory.readUInt32LE(cursor + 42)
+      });
+      cursor += 46 + nameLength + extraLength + commentLength;
+    }
+    return entries;
+  } finally {
+    await handle.close();
+  }
+}
+
+async function extractZipEntry(zipPath, entry, outputPath) {
+  const handle = await fs.open(zipPath, 'r');
+  let dataStart;
+  try {
+    const header = Buffer.alloc(30);
+    await handle.read(header, 0, 30, entry.offset);
+    if (header.readUInt32LE(0) !== 0x04034b50) throw new Error('En-tête local invalide.');
+    dataStart = entry.offset + 30 + header.readUInt16LE(26) + header.readUInt16LE(28);
+  } finally {
+    await handle.close();
+  }
+  let produced = 0;
+  const guard = new Transform({
+    transform(chunk, encoding, callback) {
+      produced += chunk.length;
+      callback(produced > maximumFileSize ? Object.assign(new Error('Fichier trop volumineux.'), { statusCode: 413 }) : null, chunk);
+    }
+  });
+  const source = createReadStream(zipPath, { start: dataStart, end: dataStart + entry.compressedSize - 1 });
+  const stages = entry.method === 8 ? [source, zlib.createInflateRaw(), guard, createWriteStream(outputPath, { flags: 'wx' })] : [source, guard, createWriteStream(outputPath, { flags: 'wx' })];
+  await pipeline(...stages);
+  return produced;
+}
+
+async function hashAndHead(filePath) {
+  const hash = createHash('sha256');
+  let head = Buffer.alloc(0);
+  for await (const chunk of createReadStream(filePath)) {
+    hash.update(chunk);
+    if (head.length < 16) head = Buffer.concat([head, chunk.subarray(0, 16 - head.length)]);
+  }
+  return { sha256: hash.digest('hex'), head };
+}
+
+async function handleImport(request, response, requestUrl) {
+  const actor = getSessionAdmin(request);
+  if (!actor) { sendJson(response, 401, { error: 'Connexion administrateur requise.' }); request.resume(); return; }
+  if (request.method !== 'POST') { sendJson(response, 405, { error: 'Méthode non prise en charge.' }); request.resume(); return; }
+  if (!sameOrigin(request)) { sendJson(response, 403, { error: 'Origine refusée.' }); request.resume(); return; }
+  const dry = requestUrl.searchParams.get('dry') === '1';
+  const zipPath = path.join(temporaryDirectory, `${randomUUID()}.zip`);
+  const created = [];
+  const skipped = [];
+  const moved = [];
+  try {
+    let received = 0;
+    const guard = new Transform({
+      transform(chunk, encoding, callback) {
+        received += chunk.length;
+        callback(received > maximumFileSize ? Object.assign(new Error('Archive trop volumineuse (1 Go maximum).'), { statusCode: 413 }) : null, chunk);
+      }
+    });
+    await pipeline(request, guard, createWriteStream(zipPath, { flags: 'wx' }));
+    const entries = await readZipEntries(zipPath);
+    const catalogue = await readCatalogue();
+    const seen = new Set();
+    for (const entry of entries) {
+      const base = path.posix.basename(entry.name.replaceAll('\\', '/'));
+      if (!base || entry.name.endsWith('/') || entry.name.startsWith('__MACOSX') || base.startsWith('.')) continue;
+      if (entry.flags & 1) { skipped.push({ name: base, reason: 'Fichier chiffré non pris en charge.' }); continue; }
+      if (![0, 8].includes(entry.method) || entry.size === 0xffffffff) { skipped.push({ name: base, reason: 'Méthode de compression non prise en charge.' }); continue; }
+      const meta = parseImportName(base);
+      if (meta.error) { skipped.push({ name: base, reason: meta.error }); continue; }
+      if (actor.role === 'programme' && actor.programme !== meta.programme) { skipped.push({ name: base, reason: 'Hors de votre parcours.' }); continue; }
+      const href = `fichiers/${meta.category}/${encodeURIComponent(meta.file)}`;
+      if (seen.has(href) || catalogue.some((item) => item.href === href) || pendingStore.items.some((item) => item.status === 'pending' && item.href === href)) {
+        skipped.push({ name: base, reason: 'Un fichier portant ce nom existe déjà.' });
+        continue;
+      }
+      seen.add(href);
+      const summary = { name: base, title: meta.title, module: meta.module, type: meta.type, programme: meta.programme, semester: meta.semester };
+      if (dry) { created.push(summary); continue; }
+
+      const partPath = path.join(temporaryDirectory, `${randomUUID()}.part`);
+      try {
+        await extractZipEntry(zipPath, entry, partPath);
+        const info = await hashAndHead(partPath);
+        inspectIncoming(info, meta.extension, catalogue.concat(created.map((item) => ({ sha256: item.sha256, title: item.title }))));
+        const resource = {
+          title: meta.title, module: meta.module, category: meta.category, type: meta.type, programme: meta.programme, semester: meta.semester,
+          description: '', file: meta.file, href, sha256: info.sha256
+        };
+        if (actor.role === 'programme') {
+          const id = randomUUID();
+          await fs.copyFile(partPath, path.join(pendingDirectory, `${id}${meta.extension}`), constants.COPYFILE_EXCL);
+          pendingStore.items.push({
+            id, status: 'pending', ...resource, storedAs: `${id}${meta.extension}`, submittedBy: actor.id,
+            submittedByName: actor.profile?.fullName || actor.username, submittedAt: new Date().toISOString()
+          });
+        } else {
+          const folderPath = path.join(rootDirectory, 'fichiers', meta.category);
+          await fs.mkdir(folderPath, { recursive: true });
+          await fs.copyFile(partPath, path.join(folderPath, meta.file), constants.COPYFILE_EXCL);
+          moved.push(path.join(folderPath, meta.file));
+        }
+        created.push({ ...summary, sha256: info.sha256, resource });
+      } catch (error) {
+        skipped.push({ name: base, reason: error.code === 'EEXIST' ? 'Un fichier portant ce nom existe déjà.' : error.message });
+      } finally {
+        await fs.rm(partPath, { force: true });
+      }
+    }
+    if (!dry && created.length) {
+      if (actor.role === 'programme') {
+        await writeJsonAtomic(pendingPath, pendingStore);
+      } else {
+        try {
+          const now = new Date().toISOString();
+          await writeCatalogue([...catalogue, ...created.map((item) => ({ ...item.resource, addedAt: now }))]);
+        } catch (error) {
+          for (const file of moved) await fs.rm(file, { force: true });
+          throw error;
+        }
+      }
+      await logActivity(actor, 'zip_imported', { created: created.length, skipped: skipped.length, review: actor.role === 'programme' });
+    }
+    sendJson(response, 200, {
+      dry, review: actor.role === 'programme',
+      created: created.map(({ resource, sha256, ...rest }) => rest), skipped
+    });
+  } catch (error) {
+    for (const file of moved) await fs.rm(file, { force: true });
+    sendJson(response, error.statusCode || 500, { error: error.message });
+  } finally {
+    await fs.rm(zipPath, { force: true });
+  }
 }
 
 function requireAdmin(request, response) {
@@ -1208,11 +1655,7 @@ async function handleBackup(request, response) {
   const principal = requirePrincipal(request, response);
   if (!principal) { request.resume(); return; }
   if (request.method === 'GET') {
-    const backup = {
-      version: 1, createdAt: new Date().toISOString(),
-      admins: adminStore, activity: activityStore, visitors: visitorStore, stats: statsStore,
-      announcements: announcementStore, pending: pendingStore, requests: requestStore, catalogue: await readCatalogue()
-    };
+    const backup = await buildBackup();
     const name = `sauvegarde-relizane-${new Date().toISOString().slice(0, 10)}.json`;
     response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Disposition': `attachment; filename="${name}"` });
     response.end(JSON.stringify(backup, null, 2));
@@ -1239,6 +1682,11 @@ async function handleBackup(request, response) {
     statsStore = backup.stats && backup.stats.resources ? backup.stats : { resources: {} };
     announcementStore = Array.isArray(backup.announcements?.items) ? backup.announcements : { items: [] };
     requestStore = Array.isArray(backup.requests?.items) ? backup.requests : { items: [] };
+    examStore = Array.isArray(backup.exams?.items) ? backup.exams : { items: [] };
+    messageStore = Array.isArray(backup.messages?.items) ? backup.messages : { items: [] };
+    await writeJsonAtomic(examsPath, examStore);
+    await writeJsonAtomic(messagesPath, messageStore);
+    await writePublicExams();
     pendingStore = { items: (Array.isArray(backup.pending?.items) ? backup.pending.items : []).filter((item) => item.status === 'rejected') };
     await writeJsonAtomic(requestsPath, requestStore);
     await writeJsonAtomic(pendingPath, pendingStore);
@@ -1388,6 +1836,28 @@ const server = http.createServer((request, response) => {
     return;
   }
 
+  if (requestUrl.pathname === '/api/exams') {
+    handleExams(request, response, requestUrl).catch((error) => { if (!response.headersSent) sendJson(response, 500, { error: error.message }); });
+    return;
+  }
+
+  if (requestUrl.pathname === '/api/messages' || requestUrl.pathname.startsWith('/api/messages/')) {
+    handleMessages(request, response, requestUrl).catch((error) => { if (!response.headersSent) sendJson(response, 500, { error: error.message }); });
+    return;
+  }
+
+  if (requestUrl.pathname === '/api/backups' || requestUrl.pathname.startsWith('/api/backups/')) {
+    handleBackups(request, response, requestUrl).catch((error) => { if (!response.headersSent) sendJson(response, 500, { error: error.message }); });
+    return;
+  }
+
+  if (requestUrl.pathname === '/api/import') {
+    const operation = uploadQueue.then(() => handleImport(request, response, requestUrl));
+    uploadQueue = operation.catch(() => {});
+    operation.catch((error) => { if (!response.headersSent) sendJson(response, 500, { error: error.message }); });
+    return;
+  }
+
   if (requestUrl.pathname === '/api/requests' || requestUrl.pathname.startsWith('/api/requests/')) {
     handleRequests(request, response, requestUrl).catch((error) => { if (!response.headersSent) sendJson(response, 500, { error: error.message }); });
     return;
@@ -1431,13 +1901,28 @@ const server = http.createServer((request, response) => {
   if (requestUrl.pathname === '/api/overview' && request.method === 'GET') {
     const principal = requirePrincipal(request, response);
     if (!principal) return;
-    sendJson(response, 200, {
-      visitors: getVisitorSummary(),
-      admins: adminStore.admins.map((admin) => publicAdmin(admin, true)),
-      pendingCount: pendingStore.items.filter((item) => item.status === 'pending').length,
-      openRequests: requestStore.items.filter((item) => item.status === 'open').length,
-      programmeNames
-    });
+    readCatalogue().then((catalogue) => {
+      const hours = new Array(24).fill(0);
+      Object.values(visitorStore.days || {}).forEach((day) => { (day.hours || []).forEach((count, hour) => { hours[hour] += count || 0; }); });
+      const byProgramme = {};
+      for (const code of programmes) byProgramme[code] = { resources: 0, opens: 0, downloads: 0 };
+      const unopened = [];
+      for (const resource of catalogue) {
+        const stat = statsStore.resources[resource.href] || { opens: 0, downloads: 0 };
+        const row = byProgramme[resource.programme];
+        if (row) { row.resources += 1; row.opens += stat.opens || 0; row.downloads += stat.downloads || 0; }
+        if (!(stat.opens || 0) && !(stat.downloads || 0)) unopened.push({ title: resource.title, module: resource.module || '', programme: resource.programme, addedAt: resource.addedAt || null });
+      }
+      unopened.sort((a, b) => String(a.addedAt || '').localeCompare(String(b.addedAt || '')));
+      sendJson(response, 200, {
+        visitors: { ...getVisitorSummary(), hours },
+        admins: adminStore.admins.map((admin) => publicAdmin(admin, true)),
+        pendingCount: pendingStore.items.filter((item) => item.status === 'pending').length,
+        openRequests: requestStore.items.filter((item) => item.status === 'open').length,
+        byProgramme, unopened: unopened.slice(0, 20), unopenedTotal: unopened.length,
+        programmeNames
+      });
+    }).catch((error) => sendJson(response, 500, { error: error.message }));
     return;
   }
 
@@ -1519,7 +2004,9 @@ server.on('error', (error) => {
   process.exit(1);
 });
 
-initializePrivateStores().then(() => {
+initializePrivateStores().then(async () => {
+  await ensureDailyBackup();
+  setInterval(ensureDailyBackup, 60 * 60 * 1000).unref();
   server.listen(port, host, () => {
     console.log(`Administration locale : http://${host}:${port}/admin-login.html`);
     console.log('Serveur lié uniquement à cet ordinateur. Arrêt : Ctrl+C.');

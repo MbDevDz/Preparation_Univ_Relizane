@@ -103,6 +103,24 @@ function createResourceCard(resource) {
   });
   refreshStar();
   cardTop.append(star);
+  const learning = window.Learning;
+  if (learning) {
+    const doneButton = document.createElement('button');
+    doneButton.type = 'button';
+    doneButton.className = 'done-button';
+    const refreshDone = () => {
+      const active = learning.isDone(resource.href);
+      doneButton.textContent = '✓';
+      doneButton.classList.toggle('is-active', active);
+      card.classList.toggle('is-done', active);
+      doneButton.setAttribute('aria-pressed', String(active));
+      doneButton.setAttribute('aria-label', learning.tr('Marquer comme terminé', 'Mark as done', 'تعليم كمنتهٍ'));
+      doneButton.title = doneButton.getAttribute('aria-label');
+    };
+    doneButton.addEventListener('click', () => { learning.toggleDone(resource.href); refreshDone(); });
+    refreshDone();
+    cardTop.append(doneButton);
+  }
 
   const title = document.createElement('h3');
   title.textContent = resource.title;
@@ -140,6 +158,7 @@ function createResourceCard(resource) {
   link.href = resource.href;
   const extension = getExtension(resource.file);
   if (extension === 'pdf') {
+    if (window.Learning) link.href = window.Learning.viewerUrl(resource.href);
     link.textContent = window.t('Ouvrir le PDF');
     link.target = '_blank';
     link.rel = 'noopener';

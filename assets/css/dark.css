@@ -189,3 +189,11 @@ body, .site-header, .resource-card, .admin-form-panel { transition: background-c
 :root[data-theme="dark"] .chatbot-launcher, :root[data-theme="dark"] .chatbot-head, :root[data-theme="dark"] .chatbot-form button { background: #2a5a82; color: #fff; }
 :root[data-theme="dark"] .chat-msg.is-user { background: #24425a; }
 :root[data-theme="dark"] .chatbot-form input, :root[data-theme="dark"] .file-row input, :root[data-theme="dark"] .file-row select, :root[data-theme="dark"] .workflow-reason { border-color: #2f4356; }
+:root[data-theme="dark"] .exam-countdown { background: #24425a; color: #cfe3f3; }
+:root[data-theme="dark"] .next-exam-link, :root[data-theme="dark"] .exam-day { border-color: #2f4356; }
+:root[data-theme="dark"] .module-progress-track { background: #243a4e; }
+:root[data-theme="dark"] .tool-field input, :root[data-theme="dark"] .tool-field select, :root[data-theme="dark"] .tool-field textarea { border-color: #2f4356; }
+:root[data-theme="dark"] .done-button.is-active { background: #2f7a55; border-color: #2f7a55; }
+:root[data-theme="dark"] .dash-tabs { background: #0f1822; border-color: #2c3e4f; }
+:root[data-theme="dark"] .dash-tab:hover { background: #1c2e3d; }
+:root[data-theme="dark"] .todo-card { border-color: #2f4356; }

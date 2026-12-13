@@ -139,7 +139,7 @@
       var list = el('ul', 'chat-results');
       items.slice(0, 5).forEach(function (r) {
         var li = el('li'), a = el('a', '', r.title);
-        a.href = r.href; a.target = '_blank'; a.rel = 'noopener';
+        a.href = /\.pdf$/i.test(r.file) && window.Learning ? window.Learning.viewerUrl(r.href) : r.href; a.target = '_blank'; a.rel = 'noopener';
         a.addEventListener('click', function () { if (window.trackResource) window.trackResource(r.href, /\.pdf$/i.test(r.file) ? 'open' : 'download'); });
         var tn = typeNames[l][r.type] || '';
         li.append(a, el('small', '', [r.module, tn, short[r.programme]].filter(Boolean).join(' · ')));

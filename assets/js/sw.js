@@ -1,12 +1,13 @@
 /* Service worker : catalogue consultable hors ligne / avec une mauvaise connexion.
    Stratégie : réseau d'abord (4 s maximum), sinon la copie mémorisée.
    Jamais mis en cache : l'API, l'espace administrateur, les vidéos. */
-const VERSION = 'relizane-v1';
+const VERSION = 'relizane-v3';
 const SHELL = [
-  'index.html', 'matieres.html', 'modules.html', 'annales.html', 'videos.html', 'request.html', 'offline.html',
+  'index.html', 'matieres.html', 'modules.html', 'annales.html', 'videos.html', 'request.html', 'calendar.html', 'viewer.html', 'offline.html',
   'assets/css/style.css', 'assets/css/dark.css',
   'assets/js/language.js', 'assets/js/theme.js', 'assets/js/catalogue.js', 'assets/js/announcements.js', 'assets/js/site.js',
-  'assets/js/modules.js', 'assets/js/request.js', 'assets/js/chatbot.js', 'assets/js/pwa.js', 'assets/js/motion.js',
+  'assets/js/modules.js', 'assets/js/request.js', 'assets/js/learning.js', 'assets/js/calendar.js', 'assets/js/exams.js', 'assets/js/viewer.js',
+  'assets/js/chatbot.js', 'assets/js/pwa.js', 'assets/js/motion.js',
   'manifest.webmanifest', 'assets/images/icon-192.png'
 ];
 const NETWORK_TIMEOUT = 4000;

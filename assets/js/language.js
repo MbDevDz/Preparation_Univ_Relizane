@@ -398,6 +398,14 @@ const translations = {
   'Ressource refusée': { en: 'Resource rejected', fr: 'Ressource refusée', ar: 'تم رفض مورد' },
   'Demande traitée': { en: 'Request completed', fr: 'Demande traitée', ar: 'تمت معالجة طلب' },
   'Demande supprimée': { en: 'Request deleted', fr: 'Demande supprimée', ar: 'تم حذف طلب' },
+  'Calendrier': { en: 'Calendar', fr: 'Calendrier', ar: 'الروزنامة' },
+  'Bibliothèque · Calendrier': { en: 'Library · Calendar', fr: 'Bibliothèque · Calendrier', ar: 'المكتبة · الروزنامة' },
+  'Prochain examen': { en: 'Next exam', fr: 'Prochain examen', ar: 'الامتحان القادم' },
+  'Lecteur PDF': { en: 'PDF reader', fr: 'Lecteur PDF', ar: 'قارئ PDF' },
+  'Date d’examen ajoutée': { en: 'Exam date added', fr: 'Date d’examen ajoutée', ar: 'تمت إضافة موعد امتحان' },
+  'Date d’examen supprimée': { en: 'Exam date deleted', fr: 'Date d’examen supprimée', ar: 'تم حذف موعد امتحان' },
+  'Archive ZIP importée': { en: 'ZIP archive imported', fr: 'Archive ZIP importée', ar: 'تم استيراد أرشيف ZIP' },
+  'Sauvegarde enregistrée': { en: 'Backup saved', fr: 'Sauvegarde enregistrée', ar: 'تم حفظ نسخة احتياطية' },
 };
 
 let currentLanguage = 'en';

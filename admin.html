@@ -14,6 +14,8 @@
   <script src="assets/js/admin-dashboard.js" defer></script>
   <script src="assets/js/admin-panel.js" defer></script>
   <script src="assets/js/admin-workflow.js" defer></script>
+  <script src="assets/js/admin-tools.js" defer></script>
+  <script src="assets/js/admin-nav.js" defer></script>
   <script src="assets/js/motion.js" defer></script>
 </head>
 <body>
@@ -31,7 +33,9 @@
       <div><p class="eyebrow">Administration · Université de Relizane</p><h1>Tableau de bord</h1><p>Suivez la bibliothèque et gérez les ressources de formation.</p></div>
       <a class="button button-dark dashboard-add" href="#add-resource"><span aria-hidden="true">＋</span> Ajouter une ressource</a>
     </section>
-    <section class="workflow" id="workflow" aria-label="Validation et demandes" hidden>
+    <nav class="dash-tabs" id="dash-tabs" role="tablist" aria-label="Sections du tableau de bord"></nav>
+    <section class="home-todo" id="home-todo" data-tab="home" aria-label="À traiter"></section>
+    <section class="workflow" id="workflow" data-tab="inbox" aria-label="Validation et demandes" hidden>
       <div class="workflow-grid">
         <section class="principal-panel" id="pending-panel" aria-labelledby="pending-title">
           <div class="section-heading"><div><p class="eyebrow" id="pending-eyebrow">Validation</p><h3 id="pending-title">Ressources à valider</h3></div><span class="queue-count" id="pending-count">0</span></div>
@@ -44,22 +48,24 @@
         </section>
       </div>
     </section>
+    <div id="mount-messages" data-tab="inbox"></div>
 
-    <section class="principal-console" id="principal-console" aria-labelledby="principal-title" hidden>
-      <div class="section-heading"><div><p class="eyebrow">Contrôle principal</p><h2 id="principal-title">Administration des accès</h2></div></div>
-      <div class="visitor-metrics" id="visitor-metrics">
+    <section class="principal-console" data-tab="home stats access" id="principal-console" aria-labelledby="principal-title" hidden>
+      <div class="section-heading" data-tab="access"><div><p class="eyebrow">Contrôle principal</p><h2 id="principal-title">Administration des accès</h2></div></div>
+      <div class="visitor-metrics" id="visitor-metrics" data-tab="home stats">
         <article class="stat-card"><span class="stat-label">Visiteurs uniques aujourd’hui</span><strong id="visitors-today">0</strong><span class="stat-foot">identifiant anonyme local</span></article>
         <article class="stat-card"><span class="stat-label">Visiteurs uniques cumulés</span><strong id="visitors-total">0</strong><span class="stat-foot">depuis activation du compteur</span></article>
         <article class="stat-card"><span class="stat-label">Pages vues aujourd’hui</span><strong id="views-today">0</strong><span class="stat-foot">pages publiques</span></article>
       </div>
-      <section class="principal-panel chart-panel" aria-labelledby="chart-title">
+      <section class="principal-panel chart-panel" data-tab="stats" aria-labelledby="chart-title">
         <div class="panel-heading"><span class="step-number">30</span><div><h3 id="chart-title">Visiteurs des 30 derniers jours</h3><p>Barres : visiteurs uniques par jour. Ligne : pages vues.</p></div></div>
         <div class="visitor-chart" id="visitor-chart"></div>
         <div class="chart-legend"><span><i class="legend-bar"></i> <span id="chart-total-visitors">0</span> <span>visiteurs sur 30 jours</span></span><span><i class="legend-line"></i> <span id="chart-total-views">0</span> <span>pages vues</span></span></div>
         <h4 class="chart-subtitle">Pages les plus visitées</h4>
         <div class="programme-stats" id="top-pages"></div>
       </section>
-      <section class="principal-panel generate-panel" aria-labelledby="generate-title">
+      <div id="mount-stats" data-tab="stats"></div>
+      <section class="principal-panel generate-panel" data-tab="access" aria-labelledby="generate-title">
         <div class="panel-heading"><span class="step-number">★</span><div><h3 id="generate-title">Générer les accès des 5 parcours</h3><p>Un clic crée l’identifiant et le mot de passe de L1, L2, L3, M1 et M2.</p></div></div>
         <div class="generate-actions">
           <button class="button button-dark" id="generate-admins" type="button">Générer les accès en un clic</button>
@@ -72,7 +78,7 @@
           <div class="credential-tools"><button class="button button-outline" id="copy-credentials" type="button">Copier tout</button><button class="button button-outline" id="download-credentials" type="button">Télécharger (.txt)</button></div>
         </div>
       </section>
-      <div class="principal-grid">
+      <div class="principal-grid" data-tab="access">
         <section class="principal-panel" aria-labelledby="admin-slots-title"><div class="panel-heading"><span class="step-number">01</span><div><h3 id="admin-slots-title">Accès par parcours</h3><p>Un administrateur de programme par parcours; approbation manuelle.</p></div></div><div class="admin-slot-list" id="admin-slot-list"></div></section>
         <section class="principal-panel" aria-labelledby="new-admin-title"><div class="panel-heading"><span class="step-number">＋</span><div><h3 id="new-admin-title">Créer une demande admin</h3><p>Le compte reste bloqué jusqu’à votre approbation.</p></div></div>
           <form id="new-admin-form" class="principal-form">
@@ -87,7 +93,7 @@
           </form>
         </section>
       </div>
-      <section class="principal-panel backup-panel" aria-labelledby="backup-title">
+      <section class="principal-panel backup-panel" data-tab="access" aria-labelledby="backup-title">
         <div class="panel-heading"><span class="step-number">⤓</span><div><h3 id="backup-title">Sauvegarde et restauration</h3><p>La sauvegarde contient les comptes, le catalogue, les annonces, les statistiques et l’activité. Les fichiers PDF et vidéos restent dans le dossier <code>fichiers/</code> : copiez-le aussi.</p></div></div>
         <div class="generate-actions">
           <button class="button button-dark" id="backup-download" type="button">Télécharger une sauvegarde</button>
@@ -96,10 +102,11 @@
         </div>
         <p class="form-status" id="backup-status" role="status" aria-live="polite"></p>
       </section>
-      <section class="principal-panel activity-panel" aria-labelledby="activity-title"><div class="section-heading"><div><p class="eyebrow">Traçabilité</p><h3 id="activity-title">Activité des administrateurs</h3></div><button class="button button-outline" id="refresh-principal" type="button">↻ Actualiser</button></div><div class="activity-list" id="activity-list" aria-live="polite"></div></section>
+      <div id="mount-security" data-tab="access"></div>
+      <section class="principal-panel activity-panel" data-tab="access" aria-labelledby="activity-title"><div class="section-heading"><div><p class="eyebrow">Traçabilité</p><h3 id="activity-title">Activité des administrateurs</h3></div><button class="button button-outline" id="refresh-principal" type="button">↻ Actualiser</button></div><div class="activity-list" id="activity-list" aria-live="polite"></div></section>
     </section>
 
-    <section class="dashboard-overview" aria-labelledby="overview-title">
+    <section class="dashboard-overview" data-tab="home" aria-labelledby="overview-title">
       <div class="section-heading"><div><p class="eyebrow">En un coup d’œil</p><h2 id="overview-title">Vue d’ensemble</h2></div><span class="connection-state" id="connection-state">Connexion au serveur local…</span></div>
       <div class="dashboard-stats">
         <article class="stat-card stat-total"><span class="stat-label">Total ressources</span><strong id="stat-total">0</strong><span class="stat-foot">dans la bibliothèque</span></article>
@@ -112,7 +119,7 @@
       <div class="semester-overview" aria-label="Ressources par semestre"><div><span>Semestre 1</span><strong id="semester-1-count">0</strong></div><div><span>Semestre 2</span><strong id="semester-2-count">0</strong></div><div><span>Non précisé</span><strong id="semester-unspecified-count">0</strong></div></div>
     </section>
 
-    <section class="dashboard-library" aria-labelledby="library-title">
+    <section class="dashboard-library" data-tab="resources" aria-labelledby="library-title">
       <div class="section-heading library-heading"><div><p class="eyebrow">Catalogue</p><h2 id="library-title">Ressources publiées <span class="queue-count" id="queue-count">0</span></h2></div><button class="button button-outline" id="refresh-catalogue" type="button">↻ Actualiser</button></div>
       <div class="dashboard-filters">
         <label class="search-field"><span aria-hidden="true">⌕</span><span class="sr-only">Rechercher une ressource</span><input id="admin-search" type="search" placeholder="Titre, description ou fichier…"></label>
@@ -125,7 +132,9 @@
       <div class="queue-list dashboard-resource-list" id="queue-list" aria-live="polite"><p class="empty-queue">Chargement du catalogue…</p></div>
     </section>
 
-    <section class="announcement-admin" id="announcements-admin" aria-labelledby="announce-title">
+    <div id="mount-calendar" data-tab="calendar"></div>
+
+    <section class="announcement-admin" data-tab="calendar" id="announcements-admin" aria-labelledby="announce-title">
       <div class="section-heading"><div><p class="eyebrow">Communication</p><h2 id="announce-title">Annonces</h2></div></div>
       <div class="announcement-layout">
         <form class="announcement-form" id="announcement-form">
@@ -144,7 +153,7 @@
       </div>
     </section>
 
-    <section class="admin-add-section" id="add-resource" aria-labelledby="add-resource-title">
+    <section class="admin-add-section" data-tab="resources" id="add-resource" aria-labelledby="add-resource-title">
       <div class="listing-heading admin-heading"><p class="eyebrow">Gestion de la bibliothèque</p><h2 id="add-resource-title">Ajouter une ressource</h2><p>Ajoutez un document ou une vidéo et associez-le à sa rubrique et à son parcours.</p></div>
       <div class="admin-layout">
         <section class="admin-form-panel" aria-labelledby="form-title">
@@ -170,6 +179,7 @@
         <aside class="admin-guide"><p class="eyebrow">À savoir</p><h2>Outil local, sans base</h2><p>Le petit serveur tourne uniquement sur votre ordinateur. Il range le fichier et met le catalogue à jour automatiquement ; aucune base de données n'est utilisée.</p><ol class="guide-steps"><li><span>1</span><p>Lancez <code>node admin-server.js</code> dans le dossier du site.</p></li><li><span>2</span><p>Ouvrez cette page à l'adresse locale affichée dans le terminal.</p></li><li><span>3</span><p>Ajoutez le fichier. Il est rangé et inscrit au catalogue automatiquement.</p></li></ol><p class="guide-note">Après les ajouts, publiez les fichiers modifiés sur l'hébergement du site pour les rendre visibles aux visiteurs.</p></aside>
       </div>
     </section>
+    <div id="mount-resources" data-tab="resources"></div>
   </main>
   <dialog class="edit-dialog" id="edit-dialog" aria-labelledby="edit-title">
     <form id="edit-form" class="edit-form">

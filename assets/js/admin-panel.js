@@ -95,7 +95,8 @@
     announcement_created: 'Annonce publiée', announcement_deleted: 'Annonce supprimée',
     backup_downloaded: 'Sauvegarde téléchargée', backup_restored: 'Sauvegarde restaurée',
     resource_submitted: 'Ressource soumise à validation', submission_approved: 'Ressource approuvée', submission_rejected: 'Ressource refusée',
-    submission_withdrawn: 'Envoi retiré', submission_dismissed: 'Envoi masqué', request_done: 'Demande traitée', request_deleted: 'Demande supprimée'
+    submission_withdrawn: 'Envoi retiré', submission_dismissed: 'Envoi masqué', request_done: 'Demande traitée', request_deleted: 'Demande supprimée',
+    exam_created: 'Date d’examen ajoutée', exam_deleted: 'Date d’examen supprimée', zip_imported: 'Archive ZIP importée', backup_saved: 'Sauvegarde enregistrée'
   };
   var statusLabels = { approved: 'Approuvé', pending: 'En attente', revoked: 'Révoqué' };
 
