@@ -116,7 +116,14 @@ function getSessionAdmin(request) {
 
 function sameOrigin(request) {
   const origin = request.headers.origin;
-  return !origin || origin === `http://${host}:${port}` || origin === `http://localhost:${port}`;
+  if (!origin) return true;
+  const allowed = [
+    `http://${host}:${port}`,
+    `http://localhost:${port}`,
+    `http://127.0.0.1:${port}`
+  ];
+  if (process.env.RENDER_EXTERNAL_URL) allowed.push(process.env.RENDER_EXTERNAL_URL);
+  return allowed.includes(origin);
 }
 
 function constantTimeStringMatch(actualValue, expectedValue) {
