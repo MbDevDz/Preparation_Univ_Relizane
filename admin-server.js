@@ -7,7 +7,7 @@ const { Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 
 const rootDirectory = __dirname;
-const host = '127.0.0.1';
+const host = '0.0.0.0';
 const port = Number(process.env.PORT || 4173);
 const maximumFileSize = 1024 * 1024 * 1024;
 const adminUsername = 'Admin48Dz';
