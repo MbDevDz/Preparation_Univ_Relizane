@@ -1,0 +1,16 @@
+{
+  "name": "preparation-univ-relizane",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Plateforme de préparation universitaire — Université de Relizane",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node admin-server.js",
+    "db:import": "node scripts/import-json-to-postgres.js"
+  },
+  "dependencies": {
+    "pg": "^8.13.1"
+  }
+}
