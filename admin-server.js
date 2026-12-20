@@ -6,7 +6,7 @@ const zlib = require('node:zlib');
 const { Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const { Pool } = require('pg');
-const { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand, DeleteObjectCommand } = require('@aws-sdk/client-s3');
+const { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand, DeleteObjectCommand, CopyObjectCommand } = require('@aws-sdk/client-s3');
 
 const rootDirectory = __dirname;
 const host = '0.0.0.0';
@@ -105,6 +105,13 @@ async function putR2File(filePath, key, contentType) {
 }
 async function deleteR2Object(key) {
   if (r2Client && key) await r2Client.send(new DeleteObjectCommand({ Bucket: process.env.R2_BUCKET_NAME, Key: key }));
+}
+async function copyR2Object(sourceKey, destinationKey) {
+  if (!r2Client) return;
+  await r2Client.send(new CopyObjectCommand({
+    Bucket: process.env.R2_BUCKET_NAME, Key: destinationKey,
+    CopySource: `/${process.env.R2_BUCKET_NAME}/${sourceKey}`
+  }));
 }
 
 async function migrateLocalResourcesToR2() {
@@ -945,7 +952,7 @@ async function saveResource(request, response, requestUrl, actor) {
       const id = randomUUID();
       const storedPath = path.join(temporaryDirectory, `${id}${extension}`);
       const info = await receiveUpload(request, storedPath, (details) => inspectIncoming(details, extension, catalogue));
-      const objectKey = r2KeyFromHref(href);
+      const objectKey = `pending/${id}${extension}`;
       if (r2Client) { try { await putR2File(storedPath, objectKey, contentTypes[extension]); } finally { await fs.rm(storedPath, { force: true }); } }
       else { await fs.mkdir(pendingDirectory, { recursive: true }); await fs.rename(storedPath, path.join(pendingDirectory, `${id}${extension}`)); }
       const warnings = similarityWarnings(catalogue, { title, module: moduleName, programme }, info.bytes, extension);
@@ -1019,11 +1026,11 @@ async function deleteResource(response, requestUrl, actor) {
   let fileArchived = false;
   const objectKey = r2KeyFromHref(resource.href);
   try {
-    if (r2Client) await deleteR2Object(objectKey);
-    else { try { await fs.rename(targetPath, archivedPath); fileArchived = true; } catch (error) { if (error.code !== 'ENOENT') throw error; } }
+    if (!r2Client) { try { await fs.rename(targetPath, archivedPath); fileArchived = true; } catch (error) { if (error.code !== 'ENOENT') throw error; } }
     const updatedCatalogue = catalogue.filter((_, index) => index !== resourceIndex);
     try { await writeCatalogue(updatedCatalogue); }
     catch (error) { if (!r2Client && fileArchived) await fs.rename(archivedPath, targetPath); throw error; }
+    if (r2Client) await deleteR2Object(objectKey);
     if (fileArchived) await fs.rm(archivedPath, { force: true });
     await logActivity(actor, 'resource_deleted', { title: resource.title, module: resource.module || '', category: resource.category, type: resource.type || '', programme: resource.programme, semester: resource.semester || '', href: resource.href });
     sendJson(response, 200, { deleted: resource });
@@ -1114,14 +1121,17 @@ async function handlePending(request, response, requestUrl) {
     const folderPath = path.join(rootDirectory, 'fichiers', item.category);
     const targetPath = path.join(folderPath, item.file);
     await fs.mkdir(folderPath, { recursive: true });
-    if (!r2Client) await fs.copyFile(storedPath, targetPath, constants.COPYFILE_EXCL);
+    const destinationKey = r2KeyFromHref(item.href);
+    if (r2Client) await copyR2Object(item.objectKey, destinationKey);
+    else await fs.copyFile(storedPath, targetPath, constants.COPYFILE_EXCL);
     const resource = {
       title: item.title, module: item.module, category: item.category, type: item.type, programme: item.programme,
       semester: item.semester, description: item.description, file: item.file, href: item.href, sha256: item.sha256, addedAt: new Date().toISOString()
     };
     try { await writeCatalogue([...catalogue, resource]); }
-    catch (error) { if (!r2Client) await fs.rm(targetPath, { force: true }); throw error; }
-    if (!r2Client && storedPath) await fs.rm(storedPath, { force: true });
+    catch (error) { if (r2Client) await deleteR2Object(destinationKey); else await fs.rm(targetPath, { force: true }); throw error; }
+    if (r2Client) await deleteR2Object(item.objectKey);
+    else if (storedPath) await fs.rm(storedPath, { force: true });
     pendingStore.items = pendingStore.items.filter((entry) => entry.id !== item.id);
     await writeJsonAtomic(pendingPath, pendingStore);
     await logActivity(admin, 'submission_approved', { title: item.title, module: item.module, programme: item.programme, href: item.href, submittedBy: item.submittedByName });
@@ -1541,7 +1551,7 @@ async function handleImport(request, response, requestUrl) {
         };
         if (actor.role === 'programme') {
           const id = randomUUID();
-          const objectKey = r2KeyFromHref(href);
+          const objectKey = `pending/${id}${meta.extension}`;
           if (r2Client) await putR2File(partPath, objectKey, contentTypes[meta.extension]);
           else await fs.copyFile(partPath, path.join(pendingDirectory, `${id}${meta.extension}`), constants.COPYFILE_EXCL);
           pendingStore.items.push({
