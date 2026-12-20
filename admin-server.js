@@ -267,12 +267,7 @@ async function initializePrivateStores() {
 }
 
 async function writePublicAnnouncements() {
-  if (databasePool) return;
-  const items = announcementStore.items.map(({ id, fr, en, ar, programme, level, expiresAt, createdAt }) => ({ id, fr, en, ar, programme, level, expiresAt, createdAt }));
-  const temporaryPath = `${publicAnnouncementsPath}.${randomUUID()}.tmp`;
-  await fs.mkdir(path.dirname(publicAnnouncementsPath), { recursive: true });
-  await fs.writeFile(temporaryPath, `window.ANNOUNCEMENTS = ${JSON.stringify(items, null, 2)};\n`, 'utf8');
-  await fs.rename(temporaryPath, publicAnnouncementsPath);
+  // Public clients load announcements from the Node.js API; do not overwrite the API client script.
 }
 
 async function logActivity(admin, action, details = {}) {
@@ -1167,12 +1162,7 @@ async function handleRequests(request, response, requestUrl) {
 
 /* ---------- Calendrier des examens ---------- */
 async function writePublicExams() {
-  if (databasePool) return;
-  const limit = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
-  const items = examStore.items.filter((item) => item.date >= limit)
-    .sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')))
-    .map(({ programme, module, kind, date, time, room, note }) => ({ programme, module, kind, date, time, room, note }));
-  await fs.writeFile(publicExamsPath, `window.EXAMS = ${JSON.stringify(items, null, 2)};\n`, 'utf8');
+  // Public clients load exams from the Node.js API; do not overwrite the API client script.
 }
 
 function validDate(value) {
