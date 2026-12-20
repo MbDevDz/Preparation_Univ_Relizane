@@ -120,5 +120,6 @@
   [program, semester].forEach(function (n) { n.addEventListener('change', render); });
   window.addEventListener('site-language-change', render);
   window.addEventListener('learning-change', render);
+  window.addEventListener('catalogue-updated', function () { resources = Array.isArray(window.CATALOGUE) ? window.CATALOGUE : []; render(); });
   render();
 })();

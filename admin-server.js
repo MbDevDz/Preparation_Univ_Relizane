@@ -5,6 +5,7 @@ const { createHash, randomBytes, randomInt, randomUUID, scryptSync, timingSafeEq
 const zlib = require('node:zlib');
 const { Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
+const { Pool } = require('pg');
 
 const rootDirectory = __dirname;
 const host = '0.0.0.0';
@@ -81,6 +82,46 @@ let pendingStore;
 let examStore;
 let messageStore;
 let requestStore;
+let databasePool = null;
+
+async function initializeDatabase() {
+  if (!process.env.DATABASE_URL) {
+    console.warn('DATABASE_URL absent : stockage JSON local activé (développement uniquement).');
+    return;
+  }
+  databasePool = new Pool({
+    connectionString: process.env.DATABASE_URL,
+    max: Number(process.env.PG_POOL_MAX || 10),
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 10000,
+    ssl: process.env.PGSSL === 'true' ? { rejectUnauthorized: false } : undefined
+  });
+  databasePool.on('error', (error) => console.error('Erreur PostgreSQL inattendue :', error.message));
+  await databasePool.query(`
+    CREATE TABLE IF NOT EXISTS app_state (
+      store_key TEXT PRIMARY KEY,
+      payload JSONB NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await databasePool.query(`
+    CREATE TABLE IF NOT EXISTS resources (
+      href TEXT PRIMARY KEY, title TEXT NOT NULL, category TEXT NOT NULL, programme TEXT NOT NULL,
+      semester TEXT, module TEXT, resource_type TEXT, description TEXT, file_name TEXT,
+      position INTEGER NOT NULL DEFAULT 0, metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await databasePool.query('CREATE INDEX IF NOT EXISTS resources_programme_idx ON resources (programme, semester)');
+  await databasePool.query('CREATE INDEX IF NOT EXISTS resources_category_idx ON resources (category)');
+  await databasePool.query('SELECT 1');
+  console.log('Connexion PostgreSQL établie.');
+}
+
+function getDatabaseStoreKey(filePath) {
+  if (!databasePool || path.dirname(filePath) !== dataDirectory || path.extname(filePath) !== '.json') return null;
+  return path.basename(filePath, '.json');
+}
 
 function sendJson(response, status, value) {
   response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -144,14 +185,34 @@ function makePasswordRecord(password) {
 }
 
 async function writeJsonAtomic(filePath, data) {
+  const storeKey = getDatabaseStoreKey(filePath);
+  if (storeKey) {
+    await databasePool.query(
+      `INSERT INTO app_state (store_key, payload, updated_at) VALUES ($1, $2::jsonb, NOW())
+       ON CONFLICT (store_key) DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()`,
+      [storeKey, JSON.stringify(data)]
+    );
+  }
   const temporaryPath = `${filePath}.${randomUUID()}.tmp`;
   await fs.writeFile(temporaryPath, JSON.stringify(data, null, 2), { encoding: 'utf8', mode: 0o600 });
   await fs.rename(temporaryPath, filePath);
 }
 
 async function readJsonFile(filePath, fallback) {
+  const storeKey = getDatabaseStoreKey(filePath);
+  if (storeKey) {
+    const stored = await databasePool.query('SELECT payload FROM app_state WHERE store_key = $1', [storeKey]);
+    if (stored.rowCount) return stored.rows[0].payload;
+  }
   try {
-    return JSON.parse(await fs.readFile(filePath, 'utf8'));
+    const localData = JSON.parse(await fs.readFile(filePath, 'utf8'));
+    if (storeKey) {
+      await databasePool.query(
+        `INSERT INTO app_state (store_key, payload, updated_at) VALUES ($1, $2::jsonb, NOW()) ON CONFLICT (store_key) DO NOTHING`,
+        [storeKey, JSON.stringify(localData)]
+      );
+    }
+    return localData;
   } catch (error) {
     if (error.code === 'ENOENT') return fallback;
     throw error;
@@ -206,11 +267,7 @@ async function initializePrivateStores() {
 }
 
 async function writePublicAnnouncements() {
-  const items = announcementStore.items.map(({ id, fr, en, ar, programme, level, expiresAt, createdAt }) => ({ id, fr, en, ar, programme, level, expiresAt, createdAt }));
-  const temporaryPath = `${publicAnnouncementsPath}.${randomUUID()}.tmp`;
-  await fs.mkdir(path.dirname(publicAnnouncementsPath), { recursive: true });
-  await fs.writeFile(temporaryPath, `window.ANNOUNCEMENTS = ${JSON.stringify(items, null, 2)};\n`, 'utf8');
-  await fs.rename(temporaryPath, publicAnnouncementsPath);
+  // Public clients load announcements from the Node.js API; do not overwrite the API client script.
 }
 
 async function logActivity(admin, action, details = {}) {
@@ -304,7 +361,7 @@ async function handleVisitorCount(request, response) {
     await writeJsonAtomic(visitorsPath, visitorStore);
 
     const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
-    if (isNewVisitor) headers['Set-Cookie'] = `relizane_visitor=${visitorId}; SameSite=Lax; Path=/; Max-Age=31536000`;
+    if (isNewVisitor) headers['Set-Cookie'] = `relizane_visitor=${visitorId}; SameSite=Lax; Path=/; Max-Age=31536000${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`;
     response.writeHead(200, headers);
     response.end(JSON.stringify({ recorded: true }));
   } catch (error) {
@@ -636,7 +693,7 @@ async function handleLogin(request, response) {
     response.writeHead(200, {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
-      'Set-Cookie': `${sessionCookieName}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${sessionLifetimeMs / 1000}`
+      'Set-Cookie': `${sessionCookieName}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${sessionLifetimeMs / 1000}${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`
     });
     response.end(JSON.stringify({ authenticated: true, admin: publicAdmin(account, account.role === 'principal') }));
   } catch (error) {
@@ -677,25 +734,47 @@ function normalizeFilename(value) {
 }
 
 async function readCatalogue() {
+  if (databasePool) {
+    const result = await databasePool.query('SELECT metadata FROM resources ORDER BY position ASC, title ASC');
+    if (result.rowCount) return result.rows.map((row) => row.metadata);
+    const initialized = await databasePool.query("SELECT payload FROM app_state WHERE store_key = 'resources_initialized'");
+    if (initialized.rowCount) return [];
+  }
   const cataloguePath = path.join(rootDirectory, 'assets', 'js', 'catalogue.js');
   const source = await fs.readFile(cataloguePath, 'utf8');
-  const match = source.match(/^\s*window\.CATALOGUE\s*=\s*([\s\S]*?)\s*;\s*$/);
-  if (!match) {
-    throw new Error('Le fichier catalogue.js ne contient pas le format attendu.');
-  }
-
+  const match = source.match(/^\s*window\.CATALOGUE\s*=\s*([\s\S]*?)\s*;\s*/);
+  if (!match) throw new Error('Le fichier catalogue.js ne contient pas le format attendu.');
   const catalogue = JSON.parse(match[1]);
-  if (!Array.isArray(catalogue)) {
-    throw new Error('Le catalogue doit être une liste de ressources.');
-  }
+  if (!Array.isArray(catalogue)) throw new Error('Le catalogue doit être une liste de ressources.');
+  if (databasePool) await writeCatalogue(catalogue);
   return catalogue;
 }
 
 async function writeCatalogue(catalogue) {
+  if (!Array.isArray(catalogue)) throw new Error('Le catalogue doit être une liste de ressources.');
+  if (databasePool) {
+    const client = await databasePool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('DELETE FROM resources');
+      for (let index = 0; index < catalogue.length; index += 1) {
+        const item = catalogue[index];
+        if (!item || typeof item.href !== 'string' || !item.href || typeof item.title !== 'string') throw new Error('Une ressource du catalogue est invalide.');
+        await client.query(
+          `INSERT INTO resources (href,title,category,programme,semester,module,resource_type,description,file_name,position,metadata,updated_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,NOW())`,
+          [item.href,item.title,item.category || 'matieres',item.programme || '',item.semester || null,item.module || null,item.type || null,item.description || null,item.file || null,index,JSON.stringify(item)]
+        );
+      }
+      await client.query("INSERT INTO app_state (store_key,payload,updated_at) VALUES ('resources_initialized','true'::jsonb,NOW()) ON CONFLICT (store_key) DO UPDATE SET payload='true'::jsonb,updated_at=NOW()");
+      await client.query('COMMIT');
+    } catch (error) { await client.query('ROLLBACK'); throw error; }
+    finally { client.release(); }
+    return;
+  }
   const cataloguePath = path.join(rootDirectory, 'assets', 'js', 'catalogue.js');
   const temporaryPath = `${cataloguePath}.${randomUUID()}.tmp`;
-  const source = `window.CATALOGUE = ${JSON.stringify(catalogue, null, 2)};\n`;
-  await fs.writeFile(temporaryPath, source, 'utf8');
+  await fs.writeFile(temporaryPath, `window.CATALOGUE = ${JSON.stringify(catalogue, null, 2)};\n`, 'utf8');
   await fs.rename(temporaryPath, cataloguePath);
 }
 
@@ -1083,11 +1162,7 @@ async function handleRequests(request, response, requestUrl) {
 
 /* ---------- Calendrier des examens ---------- */
 async function writePublicExams() {
-  const limit = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
-  const items = examStore.items.filter((item) => item.date >= limit)
-    .sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')))
-    .map(({ programme, module, kind, date, time, room, note }) => ({ programme, module, kind, date, time, room, note }));
-  await fs.writeFile(publicExamsPath, `window.EXAMS = ${JSON.stringify(items, null, 2)};\n`, 'utf8');
+  // Public clients load exams from the Node.js API; do not overwrite the API client script.
 }
 
 function validDate(value) {
@@ -1802,6 +1877,26 @@ const server = http.createServer((request, response) => {
     return;
   }
 
+  if (requestUrl.pathname === '/api/public/catalogue' && request.method === 'GET') {
+    readCatalogue().then((items) => sendJson(response, 200, items))
+      .catch(() => sendJson(response, 500, { error: 'Impossible de charger les ressources.' }));
+    return;
+  }
+  if (requestUrl.pathname === '/api/public/announcements' && request.method === 'GET') {
+    const today = new Date().toISOString().slice(0, 10);
+    const items = (announcementStore?.items || []).filter((item) => !item.expiresAt || item.expiresAt >= today)
+      .map(({ id, fr, en, ar, programme, level, expiresAt, createdAt }) => ({ id, fr, en, ar, programme, level, expiresAt, createdAt }));
+    sendJson(response, 200, items);
+    return;
+  }
+  if (requestUrl.pathname === '/api/public/exams' && request.method === 'GET') {
+    const limit = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    const items = (examStore?.items || []).filter((item) => item.date >= limit)
+      .sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')))
+      .map(({ programme, module, kind, date, time, room, note }) => ({ programme, module, kind, date, time, room, note }));
+    sendJson(response, 200, items);
+    return;
+  }
   if (requestUrl.pathname === '/api/requests' && request.method === 'POST') {
     handlePublicRequest(request, response);
     return;
@@ -2011,15 +2106,15 @@ server.on('error', (error) => {
   process.exit(1);
 });
 
-initializePrivateStores().then(async () => {
+initializeDatabase().then(() => initializePrivateStores()).then(async () => {
   await ensureDailyBackup();
   setInterval(ensureDailyBackup, 60 * 60 * 1000).unref();
   server.listen(port, host, () => {
-    console.log(`Administration locale : http://${host}:${port}/admin-login.html`);
-    console.log('Serveur lié uniquement à cet ordinateur. Arrêt : Ctrl+C.');
-    console.log(`Comptes admin locaux : ${adminStore.admins.length}; parcours disponibles : ${programmes.size}.`);
+    console.log(`Serveur prêt sur ${host}:${port} (${process.env.NODE_ENV || 'development'}).`);
+    console.log(`Administration : /admin-login.html; comptes chargés : ${adminStore.admins.length}; parcours : ${programmes.size}.`);
   });
-}).catch((error) => {
+}).catch(async (error) => {
+  if (databasePool) await databasePool.end().catch(() => {});
   console.error('Impossible d’initialiser les fichiers privés d’administration:', error.message);
   process.exitCode = 1;
 });
