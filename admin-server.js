@@ -91,7 +91,8 @@ const r2Client = r2Configured ? new S3Client({
   credentials: { accessKeyId: process.env.R2_ACCESS_KEY_ID, secretAccessKey: process.env.R2_SECRET_ACCESS_KEY }
 }) : null;
 function r2KeyFromHref(href) {
-  let decoded; try { decoded = decodeURIComponent(String(href || '')); } catch { return null; }
+  let decoded = String(href || '');
+  try { decoded = decodeURIComponent(decoded); } catch { /* accept an already-decoded path */ }
   const value = decoded.replaceAll('\\\\', '/').replace(/^\\/+/, '');
   const parts = value.split('/');
   return parts.length === 3 && parts[0] === 'fichiers' && uploadFolders.has(parts[1]) && parts[2] && !['.','..'].includes(parts[2]) ? value : null;
@@ -104,6 +105,38 @@ async function putR2File(filePath, key, contentType) {
 }
 async function deleteR2Object(key) {
   if (r2Client && key) await r2Client.send(new DeleteObjectCommand({ Bucket: process.env.R2_BUCKET_NAME, Key: key }));
+}
+
+async function migrateLocalResourcesToR2() {
+  if (!r2Client) {
+    console.warn('Cloudflare R2 non configuré : les fichiers restent sur le stockage local (non persistant sur Render).');
+    return;
+  }
+  const catalogue = await readCatalogue();
+  let migrated = 0;
+  for (const resource of catalogue) {
+    const key = r2KeyFromHref(resource.href);
+    if (!key) continue;
+    try {
+      await r2Client.send(new HeadObjectCommand({ Bucket: process.env.R2_BUCKET_NAME, Key: key }));
+      continue;
+    } catch (error) {
+      if (!['NotFound', 'NoSuchKey', '404'].includes(error.name) && error.$metadata?.httpStatusCode !== 404) {
+        console.warn('Vérification R2 impossible pour', key, error.message);
+        continue;
+      }
+    }
+    const localPath = managedPath(resource);
+    if (!localPath) continue;
+    try {
+      await fs.access(localPath);
+      await putR2File(localPath, key, contentTypes[path.extname(resource.file).toLowerCase()]);
+      migrated += 1;
+    } catch (error) {
+      if (error.code !== 'ENOENT') console.warn('Migration R2 ignorée pour', resource.file, error.message);
+    }
+  }
+  console.log(`Migration locale vers R2 terminée : ${migrated} fichier(s) transféré(s).`);
 }
 
 async function initializeDatabase() {
@@ -2144,6 +2177,7 @@ server.on('error', (error) => {
 });
 
 initializeDatabase().then(() => initializePrivateStores()).then(async () => {
+  await migrateLocalResourcesToR2();
   await ensureDailyBackup();
   setInterval(ensureDailyBackup, 60 * 60 * 1000).unref();
   server.listen(port, host, () => {
