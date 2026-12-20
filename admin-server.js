@@ -93,7 +93,7 @@ const r2Client = r2Configured ? new S3Client({
 function r2KeyFromHref(href) {
   let decoded = String(href || '');
   try { decoded = decodeURIComponent(decoded); } catch { /* accept an already-decoded path */ }
-  const value = decoded.replaceAll('\\', '/').replace(/^\\/+/, '');
+  const value = decoded.replaceAll('\\', '/').replace(/^\/+/, '');
   const parts = value.split('/');
   return parts.length === 3 && parts[0] === 'fichiers' && uploadFolders.has(parts[1]) && parts[2] && !['.','..'].includes(parts[2]) ? value : null;
 }
