@@ -181,7 +181,7 @@ document.querySelectorAll('[data-resource-list]').forEach((list) => {
   const programFilter = document.querySelector('[data-program-filter]');
   const semesterFilter = document.querySelector('[data-semester-filter]');
   const count = document.querySelector('[data-result-count]');
-  let allResources = Array.isArray(window.CATALOGUE) ? window.CATALOGUE : [];
+  const allResources = Array.isArray(window.CATALOGUE) ? window.CATALOGUE : [];
 
   let onlyFavorites = false;
   const tools = document.querySelector('.listing-tools');
@@ -200,7 +200,6 @@ document.querySelectorAll('[data-resource-list]').forEach((list) => {
     });
   }
   window.addEventListener('favorites-change', () => { if (onlyFavorites) render(); });
-  window.addEventListener('catalogue-updated', () => { allResources = Array.isArray(window.CATALOGUE) ? window.CATALOGUE : []; render(); });
 
   const requestedProgram = new URLSearchParams(window.location.search).get('programme');
   const requestedSemester = new URLSearchParams(window.location.search).get('semestre');
@@ -298,5 +297,4 @@ function renderAnnouncements() {
   });
 }
 window.addEventListener('site-language-change', renderAnnouncements);
-window.addEventListener('announcements-updated', renderAnnouncements);
 renderAnnouncements();

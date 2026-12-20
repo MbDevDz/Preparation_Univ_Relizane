@@ -750,14 +750,16 @@ async function readCatalogue() {
   if (databasePool) {
     const result = await databasePool.query('SELECT metadata FROM resources ORDER BY position ASC, title ASC');
     if (result.rowCount) return result.rows.map((row) => row.metadata);
+    const initialized = await databasePool.query("SELECT payload FROM app_state WHERE store_key = 'resources_initialized'");
+    if (initialized.rowCount) return [];
   }
   const cataloguePath = path.join(rootDirectory, 'assets', 'js', 'catalogue.js');
   const source = await fs.readFile(cataloguePath, 'utf8');
-  const match = source.match(/^\s*window\.CATALOGUE\s*=\s*([\s\S]*?)\s*;\s*$/);
+  const match = source.match(/^\s*window\.CATALOGUE\s*=\s*([\s\S]*?)\s*;\s*/);
   if (!match) throw new Error('Le fichier catalogue.js ne contient pas le format attendu.');
   const catalogue = JSON.parse(match[1]);
   if (!Array.isArray(catalogue)) throw new Error('Le catalogue doit être une liste de ressources.');
-  if (databasePool && catalogue.length) await writeCatalogue(catalogue);
+  if (databasePool) await writeCatalogue(catalogue);
   return catalogue;
 }
 
@@ -781,6 +783,9 @@ async function writeCatalogue(catalogue) {
            item.module || null, item.type || null, item.description || null, item.file || null, index, JSON.stringify(item)]
         );
       }
+      await client.query(
+        "INSERT INTO app_state (store_key, payload, updated_at) VALUES ('resources_initialized', 'true'::jsonb, NOW()) ON CONFLICT (store_key) DO UPDATE SET payload = 'true'::jsonb, updated_at = NOW()"
+      );
       await client.query('COMMIT');
     } catch (error) {
       await client.query('ROLLBACK');
