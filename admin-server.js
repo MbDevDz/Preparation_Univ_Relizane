@@ -104,6 +104,25 @@ async function initializeDatabase() {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
+  await databasePool.query(`
+    CREATE TABLE IF NOT EXISTS resources (
+      href TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      category TEXT NOT NULL,
+      programme TEXT NOT NULL,
+      semester TEXT,
+      module TEXT,
+      resource_type TEXT,
+      description TEXT,
+      file_name TEXT,
+      position INTEGER NOT NULL DEFAULT 0,
+      metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await databasePool.query('CREATE INDEX IF NOT EXISTS resources_programme_idx ON resources (programme, semester)');
+  await databasePool.query('CREATE INDEX IF NOT EXISTS resources_category_idx ON resources (category)');
   await databasePool.query('SELECT 1');
   console.log('Connexion PostgreSQL établie.');
 }
@@ -728,21 +747,49 @@ function normalizeFilename(value) {
 }
 
 async function readCatalogue() {
+  if (databasePool) {
+    const result = await databasePool.query('SELECT metadata FROM resources ORDER BY position ASC, title ASC');
+    if (result.rowCount) return result.rows.map((row) => row.metadata);
+  }
   const cataloguePath = path.join(rootDirectory, 'assets', 'js', 'catalogue.js');
   const source = await fs.readFile(cataloguePath, 'utf8');
   const match = source.match(/^\s*window\.CATALOGUE\s*=\s*([\s\S]*?)\s*;\s*$/);
-  if (!match) {
-    throw new Error('Le fichier catalogue.js ne contient pas le format attendu.');
-  }
-
+  if (!match) throw new Error('Le fichier catalogue.js ne contient pas le format attendu.');
   const catalogue = JSON.parse(match[1]);
-  if (!Array.isArray(catalogue)) {
-    throw new Error('Le catalogue doit être une liste de ressources.');
-  }
+  if (!Array.isArray(catalogue)) throw new Error('Le catalogue doit être une liste de ressources.');
+  if (databasePool && catalogue.length) await writeCatalogue(catalogue);
   return catalogue;
 }
 
 async function writeCatalogue(catalogue) {
+  if (!Array.isArray(catalogue)) throw new Error('Le catalogue doit être une liste de ressources.');
+  if (databasePool) {
+    const client = await databasePool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('DELETE FROM resources');
+      for (let index = 0; index < catalogue.length; index += 1) {
+        const item = catalogue[index];
+        if (!item || typeof item.href !== 'string' || !item.href || typeof item.title !== 'string') {
+          throw new Error('Une ressource du catalogue est invalide.');
+        }
+        await client.query(
+          `INSERT INTO resources
+            (href, title, category, programme, semester, module, resource_type, description, file_name, position, metadata, updated_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,NOW())`,
+          [item.href, item.title, item.category || 'matieres', item.programme || '', item.semester || null,
+           item.module || null, item.type || null, item.description || null, item.file || null, index, JSON.stringify(item)]
+        );
+      }
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+    return;
+  }
   const cataloguePath = path.join(rootDirectory, 'assets', 'js', 'catalogue.js');
   const temporaryPath = `${cataloguePath}.${randomUUID()}.tmp`;
   const source = `window.CATALOGUE = ${JSON.stringify(catalogue, null, 2)};\n`;
@@ -1850,6 +1897,29 @@ const server = http.createServer((request, response) => {
 
   if (requestUrl.pathname === '/api/track' && request.method === 'POST') {
     handleTrack(request, response);
+    return;
+  }
+
+  if (requestUrl.pathname === '/api/public/catalogue' && request.method === 'GET') {
+    readCatalogue().then((catalogue) => sendJson(response, 200, catalogue.map(({ passwordHash, passwordSalt, ...resource }) => resource)))
+      .catch((error) => sendJson(response, 500, { error: 'Impossible de charger les ressources.' }));
+    return;
+  }
+
+  if (requestUrl.pathname === '/api/public/announcements' && request.method === 'GET') {
+    const today = new Date().toISOString().slice(0, 10);
+    const items = (announcementStore?.items || []).filter((item) => !item.expiresAt || item.expiresAt >= today)
+      .map(({ id, fr, en, ar, programme, level, expiresAt, createdAt }) => ({ id, fr, en, ar, programme, level, expiresAt, createdAt }));
+    sendJson(response, 200, items);
+    return;
+  }
+
+  if (requestUrl.pathname === '/api/public/exams' && request.method === 'GET') {
+    const limit = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    const items = (examStore?.items || []).filter((item) => item.date >= limit)
+      .sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')))
+      .map(({ programme, module, kind, date, time, room, note }) => ({ programme, module, kind, date, time, room, note }));
+    sendJson(response, 200, items);
     return;
   }
 
