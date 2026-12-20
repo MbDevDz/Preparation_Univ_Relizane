@@ -267,6 +267,7 @@ async function initializePrivateStores() {
 }
 
 async function writePublicAnnouncements() {
+  if (databasePool) return;
   const items = announcementStore.items.map(({ id, fr, en, ar, programme, level, expiresAt, createdAt }) => ({ id, fr, en, ar, programme, level, expiresAt, createdAt }));
   const temporaryPath = `${publicAnnouncementsPath}.${randomUUID()}.tmp`;
   await fs.mkdir(path.dirname(publicAnnouncementsPath), { recursive: true });
@@ -1166,6 +1167,7 @@ async function handleRequests(request, response, requestUrl) {
 
 /* ---------- Calendrier des examens ---------- */
 async function writePublicExams() {
+  if (databasePool) return;
   const limit = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
   const items = examStore.items.filter((item) => item.date >= limit)
     .sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')))
