@@ -6,6 +6,7 @@ const zlib = require('node:zlib');
 const { Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const { Pool } = require('pg');
+const { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand, DeleteObjectCommand } = require('@aws-sdk/client-s3');
 
 const rootDirectory = __dirname;
 const host = '0.0.0.0';
@@ -83,6 +84,27 @@ let examStore;
 let messageStore;
 let requestStore;
 let databasePool = null;
+const r2Configured = Boolean(process.env.R2_ACCOUNT_ID && process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY && process.env.R2_BUCKET_NAME);
+const r2Client = r2Configured ? new S3Client({
+  region: process.env.R2_REGION || 'auto',
+  endpoint: process.env.R2_ENDPOINT || `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+  credentials: { accessKeyId: process.env.R2_ACCESS_KEY_ID, secretAccessKey: process.env.R2_SECRET_ACCESS_KEY }
+}) : null;
+function r2KeyFromHref(href) {
+  let decoded; try { decoded = decodeURIComponent(String(href || '')); } catch { return null; }
+  const value = decoded.replaceAll('\\\\', '/').replace(/^\\/+/, '');
+  const parts = value.split('/');
+  return parts.length === 3 && parts[0] === 'fichiers' && uploadFolders.has(parts[1]) && parts[2] && !['.','..'].includes(parts[2]) ? value : null;
+}
+async function putR2File(filePath, key, contentType) {
+  if (!r2Client) return false;
+  const stat = await fs.stat(filePath);
+  await r2Client.send(new PutObjectCommand({ Bucket: process.env.R2_BUCKET_NAME, Key: key, Body: createReadStream(filePath), ContentLength: stat.size, ContentType: contentType || 'application/octet-stream' }));
+  return true;
+}
+async function deleteR2Object(key) {
+  if (r2Client && key) await r2Client.send(new DeleteObjectCommand({ Bucket: process.env.R2_BUCKET_NAME, Key: key }));
+}
 
 async function initializeDatabase() {
   if (!process.env.DATABASE_URL) {
@@ -888,13 +910,15 @@ async function saveResource(request, response, requestUrl, actor) {
 
     if (actor.role === 'programme') {
       const id = randomUUID();
-      const storedPath = path.join(pendingDirectory, `${id}${extension}`);
-      await fs.mkdir(pendingDirectory, { recursive: true });
+      const storedPath = path.join(temporaryDirectory, `${id}${extension}`);
       const info = await receiveUpload(request, storedPath, (details) => inspectIncoming(details, extension, catalogue));
+      const objectKey = r2KeyFromHref(href);
+      if (r2Client) { try { await putR2File(storedPath, objectKey, contentTypes[extension]); } finally { await fs.rm(storedPath, { force: true }); } }
+      else { await fs.mkdir(pendingDirectory, { recursive: true }); await fs.rename(storedPath, path.join(pendingDirectory, `${id}${extension}`)); }
       const warnings = similarityWarnings(catalogue, { title, module: moduleName, programme }, info.bytes, extension);
       const item = {
         id, status: 'pending', sha256: info.sha256, title, module: moduleName, category, type, programme, semester, description, file, href,
-        storedAs: `${id}${extension}`, submittedBy: actor.id, submittedByName: actor.profile?.fullName || actor.username, submittedAt: new Date().toISOString()
+        storedAs: r2Client ? null : `${id}${extension}`, objectKey, submittedBy: actor.id, submittedByName: actor.profile?.fullName || actor.username, submittedAt: new Date().toISOString()
       };
       pendingStore.items.push(item);
       await writeJsonAtomic(pendingPath, pendingStore);
@@ -904,13 +928,18 @@ async function saveResource(request, response, requestUrl, actor) {
     }
 
     await fs.mkdir(folderPath, { recursive: true });
-    const info = await receiveUpload(request, targetPath, (details) => inspectIncoming(details, extension, catalogue));
+    const tempPath = path.join(temporaryDirectory, `${randomUUID()}${extension}`);
+    const info = await receiveUpload(request, tempPath, (details) => inspectIncoming(details, extension, catalogue));
     const warnings = similarityWarnings(catalogue, { title, module: moduleName, programme }, info.bytes, extension);
+    const objectKey = r2KeyFromHref(href);
+    if (r2Client) { try { await putR2File(tempPath, objectKey, contentTypes[extension]); } finally { await fs.rm(tempPath, { force: true }); } }
+    else await fs.rename(tempPath, targetPath);
     const resource = { title, module: moduleName, category, type, programme, semester, description, file, href, sha256: info.sha256, addedAt: new Date().toISOString() };
     try {
       await writeCatalogue([...catalogue, resource]);
     } catch (error) {
-      await fs.rm(targetPath, { force: true });
+      if (r2Client) await deleteR2Object(objectKey);
+      else await fs.rm(targetPath, { force: true });
       throw error;
     }
     await logActivity(actor, 'resource_created', { title, module: moduleName, category, type, programme, semester, href });
@@ -955,29 +984,14 @@ async function deleteResource(response, requestUrl, actor) {
 
   const archivedPath = `${targetPath}.${randomUUID()}.deleting`;
   let fileArchived = false;
+  const objectKey = r2KeyFromHref(resource.href);
   try {
-    try {
-      await fs.rename(targetPath, archivedPath);
-      fileArchived = true;
-    } catch (error) {
-      if (error.code !== 'ENOENT') {
-        throw error;
-      }
-    }
-
+    if (r2Client) await deleteR2Object(objectKey);
+    else { try { await fs.rename(targetPath, archivedPath); fileArchived = true; } catch (error) { if (error.code !== 'ENOENT') throw error; } }
     const updatedCatalogue = catalogue.filter((_, index) => index !== resourceIndex);
-    try {
-      await writeCatalogue(updatedCatalogue);
-    } catch (error) {
-      if (fileArchived) {
-        await fs.rename(archivedPath, targetPath);
-      }
-      throw error;
-    }
-
-    if (fileArchived) {
-      await fs.rm(archivedPath, { force: true });
-    }
+    try { await writeCatalogue(updatedCatalogue); }
+    catch (error) { if (!r2Client && fileArchived) await fs.rename(archivedPath, targetPath); throw error; }
+    if (fileArchived) await fs.rm(archivedPath, { force: true });
     await logActivity(actor, 'resource_deleted', { title: resource.title, module: resource.module || '', category: resource.category, type: resource.type || '', programme: resource.programme, semester: resource.semester || '', href: resource.href });
     sendJson(response, 200, { deleted: resource });
   } catch (error) {
@@ -1008,20 +1022,19 @@ async function handlePending(request, response, requestUrl) {
   const item = pendingStore.items.find((entry) => entry.id === match[1]);
   if (!item || !pendingVisibleTo(admin, item)) { sendJson(response, 404, { error: 'Soumission introuvable.' }); request.resume(); return; }
   const action = match[2];
-  const storedPath = path.join(pendingDirectory, item.storedAs);
-
+  const storedPath = item.storedAs ? path.join(pendingDirectory, item.storedAs) : null;
   if (action === 'file' && request.method === 'GET') {
     try {
-      const stats = await fs.stat(storedPath);
-      response.writeHead(200, {
-        'Content-Type': contentTypes[path.extname(item.file).toLowerCase()] || 'application/octet-stream',
-        'Content-Length': stats.size, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
-        'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(item.file)}`
-      });
-      createReadStream(storedPath).pipe(response);
-    } catch {
-      sendJson(response, 404, { error: 'Fichier introuvable.' });
-    }
+      const headers = { 'Content-Type': contentTypes[path.extname(item.file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(item.file)}` };
+      if (r2Client && item.objectKey) {
+        const object = await r2Client.send(new GetObjectCommand({ Bucket: process.env.R2_BUCKET_NAME, Key: item.objectKey }));
+        if (object.ContentLength != null) headers['Content-Length'] = object.ContentLength;
+        response.writeHead(200, headers); object.Body.pipe(response);
+      } else {
+        const stats = await fs.stat(storedPath); headers['Content-Length'] = stats.size;
+        response.writeHead(200, headers); createReadStream(storedPath).pipe(response);
+      }
+    } catch { sendJson(response, 404, { error: 'Fichier introuvable.' }); }
     return;
   }
 
@@ -1030,7 +1043,8 @@ async function handlePending(request, response, requestUrl) {
 
   if (!action && request.method === 'DELETE') {
     if (item.status === 'pending' && admin.role !== 'principal' && item.submittedBy !== admin.id) { sendJson(response, 403, { error: 'Refusé.' }); return; }
-    await fs.rm(storedPath, { force: true });
+    if (r2Client && item.objectKey) await deleteR2Object(item.objectKey);
+    else if (storedPath) await fs.rm(storedPath, { force: true });
     pendingStore.items = pendingStore.items.filter((entry) => entry.id !== item.id);
     await writeJsonAtomic(pendingPath, pendingStore);
     await logActivity(admin, item.status === 'pending' ? 'submission_withdrawn' : 'submission_dismissed', { title: item.title, href: item.href });
@@ -1048,7 +1062,8 @@ async function handlePending(request, response, requestUrl) {
   if (action === 'reject') {
     let reason = '';
     try { reason = String((await readJsonBody(request, 2048)).reason || '').trim().slice(0, 200); } catch { reason = ''; }
-    await fs.rm(storedPath, { force: true });
+    if (r2Client && item.objectKey) await deleteR2Object(item.objectKey);
+    else if (storedPath) await fs.rm(storedPath, { force: true });
     Object.assign(item, { status: 'rejected', reason, reviewedAt: new Date().toISOString(), reviewedBy: admin.id });
     await writeJsonAtomic(pendingPath, pendingStore);
     await logActivity(admin, 'submission_rejected', { title: item.title, module: item.module, programme: item.programme, href: item.href, submittedBy: item.submittedByName });
@@ -1066,18 +1081,14 @@ async function handlePending(request, response, requestUrl) {
     const folderPath = path.join(rootDirectory, 'fichiers', item.category);
     const targetPath = path.join(folderPath, item.file);
     await fs.mkdir(folderPath, { recursive: true });
-    await fs.copyFile(storedPath, targetPath, constants.COPYFILE_EXCL);
+    if (!r2Client) await fs.copyFile(storedPath, targetPath, constants.COPYFILE_EXCL);
     const resource = {
       title: item.title, module: item.module, category: item.category, type: item.type, programme: item.programme,
       semester: item.semester, description: item.description, file: item.file, href: item.href, sha256: item.sha256, addedAt: new Date().toISOString()
     };
-    try {
-      await writeCatalogue([...catalogue, resource]);
-    } catch (error) {
-      await fs.rm(targetPath, { force: true });
-      throw error;
-    }
-    await fs.rm(storedPath, { force: true });
+    try { await writeCatalogue([...catalogue, resource]); }
+    catch (error) { if (!r2Client) await fs.rm(targetPath, { force: true }); throw error; }
+    if (!r2Client && storedPath) await fs.rm(storedPath, { force: true });
     pendingStore.items = pendingStore.items.filter((entry) => entry.id !== item.id);
     await writeJsonAtomic(pendingPath, pendingStore);
     await logActivity(admin, 'submission_approved', { title: item.title, module: item.module, programme: item.programme, href: item.href, submittedBy: item.submittedByName });
@@ -1497,16 +1508,18 @@ async function handleImport(request, response, requestUrl) {
         };
         if (actor.role === 'programme') {
           const id = randomUUID();
-          await fs.copyFile(partPath, path.join(pendingDirectory, `${id}${meta.extension}`), constants.COPYFILE_EXCL);
+          const objectKey = r2KeyFromHref(href);
+          if (r2Client) await putR2File(partPath, objectKey, contentTypes[meta.extension]);
+          else await fs.copyFile(partPath, path.join(pendingDirectory, `${id}${meta.extension}`), constants.COPYFILE_EXCL);
           pendingStore.items.push({
-            id, status: 'pending', ...resource, storedAs: `${id}${meta.extension}`, submittedBy: actor.id,
+            id, status: 'pending', ...resource, storedAs: r2Client ? null : `${id}${meta.extension}`, objectKey, submittedBy: actor.id,
             submittedByName: actor.profile?.fullName || actor.username, submittedAt: new Date().toISOString()
           });
         } else {
           const folderPath = path.join(rootDirectory, 'fichiers', meta.category);
           await fs.mkdir(folderPath, { recursive: true });
-          await fs.copyFile(partPath, path.join(folderPath, meta.file), constants.COPYFILE_EXCL);
-          moved.push(path.join(folderPath, meta.file));
+          if (r2Client) await putR2File(partPath, r2KeyFromHref(href), contentTypes[meta.extension]);
+          else { await fs.copyFile(partPath, path.join(folderPath, meta.file), constants.COPYFILE_EXCL); moved.push(path.join(folderPath, meta.file)); }
         }
         created.push({ ...summary, sha256: info.sha256, resource });
       } catch (error) {
@@ -1643,7 +1656,7 @@ async function replaceResourceFile(request, response, requestUrl, actor) {
       request.resume();
       return;
     }
-    const temporaryPath = `${targetPath}.${randomUUID()}.upload`;
+    const temporaryPath = path.join(temporaryDirectory, `${randomUUID()}.upload`);
     let bytesReceived = 0;
     const sizeGuard = new Transform({
       transform(chunk, encoding, callback) {
@@ -1654,7 +1667,8 @@ async function replaceResourceFile(request, response, requestUrl, actor) {
     try {
       await pipeline(request, sizeGuard, createWriteStream(temporaryPath, { flags: 'wx' }));
       if (bytesReceived === 0) throw Object.assign(new Error('Le fichier est vide.'), { statusCode: 400 });
-      await fs.rename(temporaryPath, targetPath);
+      if (r2Client) await putR2File(temporaryPath, r2KeyFromHref(resource.href), contentTypes[path.extname(resource.file).toLowerCase()]);
+      else await fs.rename(temporaryPath, targetPath);
     } catch (error) {
       await fs.rm(temporaryPath, { force: true });
       throw error;
@@ -1804,6 +1818,29 @@ async function serveStatic(request, response, pathname) {
     response.writeHead(404).end('Fichier introuvable');
     return;
   }
+  if (normalizedRelativePath.startsWith('fichiers/') && r2Client) {
+    const key = r2KeyFromHref(normalizedRelativePath);
+    if (!key) { response.writeHead(404).end('Fichier introuvable'); return; }
+    try {
+      const meta = await r2Client.send(new HeadObjectCommand({ Bucket: process.env.R2_BUCKET_NAME, Key: key }));
+      const size = Number(meta.ContentLength || 0);
+      let start = 0, end = Math.max(0, size - 1), status = 200;
+      const headers = { 'Content-Type': meta.ContentType || contentTypes[path.extname(key).toLowerCase()] || 'application/octet-stream', 'X-Content-Type-Options': 'nosniff', 'Accept-Ranges': 'bytes', 'Content-Length': size };
+      const range = /^bytes=(\\d*)-(\\d*)$/.exec(request.headers.range || '');
+      if (range && (range[1] || range[2]) && size > 0) {
+        if (range[1] === '') start = Math.max(0, size - Number(range[2]));
+        else { start = Number(range[1]); if (range[2] !== '') end = Math.min(Number(range[2]), size - 1); }
+        if (start > end || start >= size) { response.writeHead(416, { 'Content-Range': `bytes */${size}` }).end(); return; }
+        status = 206; headers['Content-Range'] = `bytes ${start}-${end}/${size}`; headers['Content-Length'] = end - start + 1;
+      }
+      response.writeHead(status, headers);
+      if (request.method === 'HEAD' || size === 0) { response.end(); return; }
+      const object = await r2Client.send(new GetObjectCommand({ Bucket: process.env.R2_BUCKET_NAME, Key: key, ...(status === 206 ? { Range: `bytes=${start}-${end}` } : {}) }));
+      object.Body.pipe(response);
+    } catch { if (!response.headersSent) response.writeHead(404).end('Fichier introuvable'); else response.destroy(); }
+    return;
+  }
+
   const filePath = path.resolve(rootDirectory, relativePath);
   if (filePath !== rootDirectory && !filePath.startsWith(`${rootDirectory}${path.sep}`)) {
     response.writeHead(403).end('Accès refusé');
