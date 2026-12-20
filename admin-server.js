@@ -355,7 +355,7 @@ async function handleVisitorCount(request, response) {
     await writeJsonAtomic(visitorsPath, visitorStore);
 
     const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
-    if (isNewVisitor) headers['Set-Cookie'] = `relizane_visitor=${visitorId}; SameSite=Lax; Path=/; Max-Age=31536000`;
+    if (isNewVisitor) headers['Set-Cookie'] = `relizane_visitor=${visitorId}; SameSite=Lax; Path=/; Max-Age=31536000${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`;
     response.writeHead(200, headers);
     response.end(JSON.stringify({ recorded: true }));
   } catch (error) {
@@ -687,7 +687,7 @@ async function handleLogin(request, response) {
     response.writeHead(200, {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
-      'Set-Cookie': `${sessionCookieName}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${sessionLifetimeMs / 1000}`
+      'Set-Cookie': `${sessionCookieName}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${sessionLifetimeMs / 1000}${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`
     });
     response.end(JSON.stringify({ authenticated: true, admin: publicAdmin(account, account.role === 'principal') }));
   } catch (error) {
@@ -2066,9 +2066,8 @@ initializeDatabase().then(() => initializePrivateStores()).then(async () => {
   await ensureDailyBackup();
   setInterval(ensureDailyBackup, 60 * 60 * 1000).unref();
   server.listen(port, host, () => {
-    console.log(`Administration locale : http://${host}:${port}/admin-login.html`);
-    console.log('Serveur lié uniquement à cet ordinateur. Arrêt : Ctrl+C.');
-    console.log(`Comptes admin locaux : ${adminStore.admins.length}; parcours disponibles : ${programmes.size}.`);
+    console.log(`Serveur prêt sur ${host}:${port} (${process.env.NODE_ENV || 'development'}).`);
+    console.log(`Administration : /admin-login.html; comptes chargés : ${adminStore.admins.length}; parcours : ${programmes.size}.`);
   });
 }).catch(async (error) => {
   if (databasePool) await databasePool.end().catch(() => {});
