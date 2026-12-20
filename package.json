@@ -8,7 +8,8 @@
   },
   "scripts": {
     "start": "node admin-server.js",
-    "db:import": "node scripts/import-json-to-postgres.js"
+    "db:import": "node scripts/import-json-to-postgres.js",
+    "check": "node --check admin-server.js && node --check scripts/import-json-to-postgres.js"
   },
   "dependencies": {
     "pg": "^8.13.1"
