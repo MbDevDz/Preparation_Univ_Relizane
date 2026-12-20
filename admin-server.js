@@ -5,6 +5,7 @@ const { createHash, randomBytes, randomInt, randomUUID, scryptSync, timingSafeEq
 const zlib = require('node:zlib');
 const { Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
+const { Pool } = require('pg');
 
 const rootDirectory = __dirname;
 const host = '0.0.0.0';
@@ -81,6 +82,36 @@ let pendingStore;
 let examStore;
 let messageStore;
 let requestStore;
+let databasePool = null;
+
+async function initializeDatabase() {
+  if (!process.env.DATABASE_URL) {
+    console.warn('DATABASE_URL absent : stockage JSON local activé (développement uniquement).');
+    return;
+  }
+  databasePool = new Pool({
+    connectionString: process.env.DATABASE_URL,
+    max: Number(process.env.PG_POOL_MAX || 10),
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 10000,
+    ssl: process.env.PGSSL === 'true' ? { rejectUnauthorized: false } : undefined
+  });
+  databasePool.on('error', (error) => console.error('Erreur PostgreSQL inattendue :', error.message));
+  await databasePool.query(`
+    CREATE TABLE IF NOT EXISTS app_state (
+      store_key TEXT PRIMARY KEY,
+      payload JSONB NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await databasePool.query('SELECT 1');
+  console.log('Connexion PostgreSQL établie.');
+}
+
+function getDatabaseStoreKey(filePath) {
+  if (!databasePool || path.dirname(filePath) !== dataDirectory || path.extname(filePath) !== '.json') return null;
+  return path.basename(filePath, '.json');
+}
 
 function sendJson(response, status, value) {
   response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -144,14 +175,34 @@ function makePasswordRecord(password) {
 }
 
 async function writeJsonAtomic(filePath, data) {
+  const storeKey = getDatabaseStoreKey(filePath);
+  if (storeKey) {
+    await databasePool.query(
+      `INSERT INTO app_state (store_key, payload, updated_at) VALUES ($1, $2::jsonb, NOW())
+       ON CONFLICT (store_key) DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()`,
+      [storeKey, JSON.stringify(data)]
+    );
+  }
   const temporaryPath = `${filePath}.${randomUUID()}.tmp`;
   await fs.writeFile(temporaryPath, JSON.stringify(data, null, 2), { encoding: 'utf8', mode: 0o600 });
   await fs.rename(temporaryPath, filePath);
 }
 
 async function readJsonFile(filePath, fallback) {
+  const storeKey = getDatabaseStoreKey(filePath);
+  if (storeKey) {
+    const stored = await databasePool.query('SELECT payload FROM app_state WHERE store_key = $1', [storeKey]);
+    if (stored.rowCount) return stored.rows[0].payload;
+  }
   try {
-    return JSON.parse(await fs.readFile(filePath, 'utf8'));
+    const localData = JSON.parse(await fs.readFile(filePath, 'utf8'));
+    if (storeKey) {
+      await databasePool.query(
+        `INSERT INTO app_state (store_key, payload, updated_at) VALUES ($1, $2::jsonb, NOW()) ON CONFLICT (store_key) DO NOTHING`,
+        [storeKey, JSON.stringify(localData)]
+      );
+    }
+    return localData;
   } catch (error) {
     if (error.code === 'ENOENT') return fallback;
     throw error;
@@ -2011,7 +2062,7 @@ server.on('error', (error) => {
   process.exit(1);
 });
 
-initializePrivateStores().then(async () => {
+initializeDatabase().then(() => initializePrivateStores()).then(async () => {
   await ensureDailyBackup();
   setInterval(ensureDailyBackup, 60 * 60 * 1000).unref();
   server.listen(port, host, () => {
@@ -2019,7 +2070,8 @@ initializePrivateStores().then(async () => {
     console.log('Serveur lié uniquement à cet ordinateur. Arrêt : Ctrl+C.');
     console.log(`Comptes admin locaux : ${adminStore.admins.length}; parcours disponibles : ${programmes.size}.`);
   });
-}).catch((error) => {
+}).catch(async (error) => {
+  if (databasePool) await databasePool.end().catch(() => {});
   console.error('Impossible d’initialiser les fichiers privés d’administration:', error.message);
   process.exitCode = 1;
 });
