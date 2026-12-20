@@ -73,6 +73,7 @@
     };
     select.addEventListener('change', function () { setPref(select.value); render(); });
     window.addEventListener('site-language-change', render);
+    window.addEventListener('exams-updated', function () { exams = Array.isArray(window.EXAMS) ? window.EXAMS : []; render(); });
     render();
   }
 
@@ -95,6 +96,7 @@
       banner.append(link);
     };
     window.addEventListener('site-language-change', draw);
+    window.addEventListener('exams-updated', function () { exams = Array.isArray(window.EXAMS) ? window.EXAMS : []; draw(); });
     draw();
   }
 })();

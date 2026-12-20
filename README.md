@@ -56,3 +56,16 @@ Le fichier `render.yaml` décrit le service web Node.js, la base PostgreSQL et u
 **Important pour la mise en production :** les magasins applicatifs sont actuellement stockés sous forme de documents JSONB par domaine dans PostgreSQL afin de préserver la logique métier existante. Il s'agit d'une couche de transition compatible, pas encore d'un schéma relationnel normalisé. Les sessions administrateur restent en mémoire du processus et sont invalidées lors d'un redémarrage. Prévoir leur migration vers un stockage PostgreSQL partagé avant d'activer plusieurs instances ou d'exiger des sessions persistantes. Les fichiers téléversés sont conservés sur le disque Render ; ne retirez pas ce disque sans avoir migré les fichiers vers un stockage objet.
 
 Ne placez jamais de mot de passe, de fichier `.env` ou de chaîne `DATABASE_URL` dans Git.
+
+
+## Dynamic public content
+
+The existing HTML/CSS layout remains the frontend. The Node.js server now exposes read-only public endpoints used by the browser:
+
+- `GET /api/public/catalogue` — resources loaded from PostgreSQL.
+- `GET /api/public/announcements` — currently active announcements.
+- `GET /api/public/exams` — upcoming exam dates.
+
+The catalogue is stored in the normalized PostgreSQL `resources` table (with a JSONB metadata column to preserve the current resource model). On the first database-backed read, the current `assets/js/catalogue.js` catalogue is imported once. Subsequent admin edits are written to PostgreSQL. The static catalogue remains as a local-development/bootstrap fallback.
+
+The public pages fetch these endpoints and refresh their existing resource, announcement, and exam views without changing their HTML/CSS design. Student favorites and learning progress remain browser-local by design; they are not accounts or server-side student profiles.

@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node admin-server.js",
     "db:import": "node scripts/import-json-to-postgres.js",
-    "check": "node --check admin-server.js && node --check scripts/import-json-to-postgres.js"
+    "check": "node --check admin-server.js && node --check scripts/import-json-to-postgres.js && node --check assets/js/catalogue.js && node --check assets/js/announcements.js && node --check assets/js/exams.js && node --check assets/js/site.js && node --check assets/js/modules.js && node --check assets/js/calendar.js"
   },
   "dependencies": {
     "pg": "^8.13.1"
