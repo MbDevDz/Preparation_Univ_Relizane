@@ -1141,6 +1141,133 @@ async function handlePending(request, response, requestUrl) {
   operation.catch((error) => sendJson(response, error.code === 'EEXIST' ? 409 : 500, { error: error.code === 'EEXIST' ? 'Un fichier portant ce nom existe déjà.' : error.message }));
 }
 
+
+const aiRequestAttempts = new Map();
+
+function aiRequestRateLimited(request) {
+  const key = request.socket.remoteAddress || 'unknown';
+  const now = Date.now();
+  const recent = (aiRequestAttempts.get(key) || []).filter((time) => now - time < 60 * 60 * 1000);
+  if (recent.length >= 8) {
+    aiRequestAttempts.set(key, recent);
+    return true;
+  }
+  recent.push(now);
+  aiRequestAttempts.set(key, recent);
+  if (aiRequestAttempts.size > 5000) {
+    for (const [address, attempts] of aiRequestAttempts) {
+      if (!attempts.some((time) => now - time < 60 * 60 * 1000)) aiRequestAttempts.delete(address);
+    }
+  }
+  return false;
+}
+
+async function handleAiChat(request, response) {
+  if (request.method !== 'POST') {
+    request.resume();
+    sendJson(response, 405, { error: 'Méthode non prise en charge.' });
+    return;
+  }
+  if (!sameOrigin(request)) {
+    request.resume();
+    sendJson(response, 403, { error: 'Origine refusée.' });
+    return;
+  }
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    request.resume();
+    sendJson(response, 503, { error: 'Assistant IA temporairement indisponible.' });
+    return;
+  }
+  if (aiRequestRateLimited(request)) {
+    request.resume();
+    sendJson(response, 429, { error: 'Limite de questions atteinte. Réessayez plus tard.' });
+    return;
+  }
+
+  try {
+    const body = await readJsonBody(request, 12 * 1024);
+    const message = String(body.message || '').trim();
+    if (!message || message.length > 1000) {
+      sendJson(response, 400, { error: 'La question doit contenir entre 1 et 1000 caractères.' });
+      return;
+    }
+    const history = Array.isArray(body.history) ? body.history.slice(-6) : [];
+    const contents = history.map((item) => ({
+      role: item?.role === 'model' ? 'model' : 'user',
+      parts: [{ text: String(item?.text || '').trim().slice(0, 1000) }]
+    })).filter((item) => item.parts[0].text);
+    contents.push({ role: 'user', parts: [{ text: message }] });
+
+    const model = /^[a-zA-Z0-9._-]{1,100}$/.test(process.env.GEMINI_MODEL || '')
+      ? process.env.GEMINI_MODEL
+      : 'gemini-3.5-flash-lite';
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 25000);
+    let upstream;
+    try {
+      upstream = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            systemInstruction: {
+              parts: [{ text: [
+                'You are the academic study assistant for the University of Relizane in Algeria.',
+                'Reply in the same language as the latest user message: French, Arabic, or English.',
+                'Help students understand university subjects, explain concepts, solve learning exercises step by step, and suggest study methods.',
+                'Be clear, supportive, concise, and adapt explanations to university level.',
+                'Never invent University of Relizane official information, schedules, exam dates, policies, staff details, or available files.',
+                'You cannot inspect the website catalogue. For a specific course, TD, TP, exam, correction, or PDF availability, tell the student to use the website resource search or contact the administrators.',
+                'If a question depends on current or official information you do not know, say so plainly and direct the student to an official university source.',
+                'Do not claim to have opened, uploaded, or checked any file or database.'
+              ].join(' ') }]
+            },
+            contents,
+            generationConfig: { temperature: 0.35, maxOutputTokens: 400 }
+          })
+        }
+      );
+    } finally {
+      clearTimeout(timeout);
+    }
+
+    if (!upstream.ok) {
+      if (upstream.status === 429) {
+        sendJson(response, 429, { error: 'Le service IA a atteint sa limite temporaire. Réessayez plus tard.' });
+      } else if (upstream.status === 403 || upstream.status === 401) {
+        console.error('Gemini API authentication or access error:', upstream.status);
+        sendJson(response, 503, { error: 'Assistant IA temporairement indisponible.' });
+      } else {
+        console.error('Gemini API request failed:', upstream.status);
+        sendJson(response, 502, { error: 'Impossible de joindre le service IA.' });
+      }
+      return;
+    }
+
+    const result = await upstream.json();
+    const answer = result.candidates?.[0]?.content?.parts
+      ?.map((part) => part.text || '')
+      .join('')
+      .trim();
+    if (!answer) {
+      sendJson(response, 502, { error: 'Aucune réponse IA disponible.' });
+      return;
+    }
+    sendJson(response, 200, { reply: answer.slice(0, 6000) });
+  } catch (error) {
+    if (error.name === 'AbortError') {
+      sendJson(response, 504, { error: 'Le délai de réponse IA est dépassé.' });
+      return;
+    }
+    sendJson(response, error.statusCode || 502, {
+      error: error.statusCode === 413 ? 'La question est trop volumineuse.' : 'Une erreur est survenue avec l’assistant IA.'
+    });
+  }
+}
+
 function requestRateLimited(request) {
   const key = request.socket.remoteAddress || 'unknown';
   const now = Date.now();
@@ -1954,6 +2081,11 @@ const server = http.createServer((request, response) => {
 
   if (requestUrl.pathname === '/api/track' && request.method === 'POST') {
     handleTrack(request, response);
+    return;
+  }
+
+  if (requestUrl.pathname === '/api/ai/chat') {
+    handleAiChat(request, response);
     return;
   }
 
