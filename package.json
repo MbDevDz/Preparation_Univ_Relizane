@@ -10,7 +10,7 @@
     "start": "node admin-server.js",
     "db:import": "node scripts/import-json-to-postgres.js",
     "ai:test": "node scripts/test-gemini.js",
-    "check": "node --check admin-server.js && node --check assets/js/chatbot.js && node --check scripts/import-json-to-postgres.js && node --check scripts/test-gemini.js && node --check assets/js/catalogue.js && node --check assets/js/announcements.js && node --check assets/js/exams.js && node --check assets/js/site.js && node --check assets/js/modules.js && node --check assets/js/calendar.js"
+    "check": "node --check admin-server.js && node --check sw.js && node --check assets/js/pwa.js && node --check assets/js/chatbot.js && node --check scripts/import-json-to-postgres.js && node --check scripts/test-gemini.js && node --check assets/js/catalogue.js && node --check assets/js/announcements.js && node --check assets/js/exams.js && node --check assets/js/site.js && node --check assets/js/modules.js && node --check assets/js/calendar.js"
   },
   "dependencies": {
     "pg": "^8.13.1",
