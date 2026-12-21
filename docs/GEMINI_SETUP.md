@@ -1,6 +1,6 @@
 # Gemini API smoke test (strict $0 setup)
 
-This repository uses a small Node.js smoke test to verify Gemini API access before the student assistant is implemented. It does not add a chat interface, store prompts, or change the production database.
+This repository includes a Node.js smoke test and a Gemini-backed academic assistant integration on the feature branch. The assistant keeps catalogue search local and sends general academic questions to Gemini through the Node.js server. It does not store chat messages or change the production database.
 
 ## 1. Create a Gemini API key
 
@@ -46,7 +46,19 @@ In Render Dashboard → `PrepaUR48` → Environment:
 
 Never put the key in GitHub, frontend JavaScript, HTML, screenshots, or chat messages. Do not enable billing. The website's public traffic would all consume the same project quota, so a later public assistant must include server-side rate limits and usage caps.
 
-## 5. Zero-cost boundary
+## 5. How the student assistant works
+
+- Existing local chatbot actions remain local: greetings, help, announcements, installation guidance, admin guidance, latest resources, and catalogue searches.
+- When a student asks a general academic question that is not a specific resource lookup, the browser sends it to `POST /api/ai/chat`.
+- The Node.js server reads `GEMINI_API_KEY` and `GEMINI_MODEL` from environment variables and calls Gemini. The key is never sent to the browser.
+- The assistant supports French, Arabic and English, keeps only the last six conversation messages in browser memory, and does not persist conversations.
+- The prompt tells Gemini not to invent official university information or claim that a file exists. The catalogue remains the source of truth for course, TD, TP, exam and correction links.
+- The endpoint limits each message to 1,000 characters, limits history to six messages, applies an in-memory limit of eight AI requests per IP address per hour, and times out provider requests after 25 seconds.
+- If Gemini is unavailable or the quota is reached, the chatbot shows a localized fallback message. Resource search continues to work without Gemini.
+
+The integration is currently on `feature/gemini-api-test` and must be reviewed and tested before merging into `main`. Do not deploy it to production until the pull request is approved.
+
+## 6. Zero-cost boundary
 
 The Render service and the Gemini API must both remain on their free tiers. Gemini free-tier availability is not guaranteed for every account/project and quotas can change. A successful test is a point-in-time check, not a promise of unlimited production usage.
 
