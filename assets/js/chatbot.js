@@ -7,6 +7,7 @@
     fr: {
       open: 'Assistant', title: 'Assistant de la bibliothèque', close: 'Fermer', placeholder: 'Ex. TD de réseaux L2…', send: 'Envoyer',
       hello: 'Bonjour ! Je peux chercher un cours, un TD, un TP, un examen ou un corrigé. Que cherchez-vous ?',
+      thinking: 'Je prépare une réponse…', unavailable: 'Le service IA est momentanément indisponible. Vous pouvez réessayer ou chercher directement un cours, un TD, un TP ou un examen.',
       chips: ['Derniers ajouts', 'Examens', 'Demander une ressource', 'Annonces'],
       found: 'Voici ce que j’ai trouvé :', none: 'Je n’ai rien trouvé pour cela. Vous pouvez demander cette ressource aux administrateurs.',
       more: 'Voir tous les modules', request: 'Demander une ressource', latest: 'Les ressources les plus récentes :', noLatest: 'Aucune ressource pour le moment.',
@@ -21,6 +22,7 @@
     en: {
       open: 'Assistant', title: 'Library assistant', close: 'Close', placeholder: 'e.g. Networks TD L2…', send: 'Send',
       hello: 'Hello! I can look for a course, tutorial (TD), lab (TP), exam or solution. What are you looking for?',
+      thinking: 'Thinking…', unavailable: 'The AI service is temporarily unavailable. Please try again or search directly for a course, TD, TP or exam.',
       chips: ['Latest additions', 'Exams', 'Request a resource', 'Announcements'],
       found: 'Here is what I found:', none: 'I found nothing for that. You can ask the administrators to add this resource.',
       more: 'See all modules', request: 'Request a resource', latest: 'The most recent resources:', noLatest: 'No resources yet.',
@@ -35,6 +37,7 @@
     ar: {
       open: 'المساعد', title: 'مساعد المكتبة', close: 'إغلاق', placeholder: 'مثال: TD شبكات L2…', send: 'إرسال',
       hello: 'مرحباً! يمكنني البحث عن درس أو أعمال موجهة أو أعمال تطبيقية أو امتحان أو تصحيح. ماذا تبحث عنه؟',
+      thinking: 'جارٍ إعداد الإجابة…', unavailable: 'خدمة الذكاء الاصطناعي غير متاحة مؤقتاً. حاول مجدداً أو ابحث مباشرة عن درس أو أعمال موجهة أو تطبيقية أو امتحان.',
       chips: ['آخر الإضافات', 'الامتحانات', 'طلب مورد', 'الإعلانات'],
       found: 'هذا ما وجدته:', none: 'لم أجد شيئاً بهذا الخصوص. يمكنك أن تطلب هذا المورد من المشرفين.',
       more: 'عرض كل المقاييس', request: 'طلب مورد', latest: 'أحدث الموارد:', noLatest: 'لا توجد موارد بعد.',
@@ -115,11 +118,12 @@
       return { r: r, score: score };
     }).filter(Boolean);
     scored.sort(function (a, b) { return b.score - a.score || String(b.r.addedAt || '').localeCompare(String(a.r.addedAt || '')); });
-    return { items: scored.map(function (x) { return x.r; }), filtered: !!(type || prog || sem || tokens.length), prog: prog };
+    return { items: scored.map(function (x) { return x.r; }), filtered: !!(type || prog || sem || tokens.length), type: type, prog: prog, sem: sem };
   }
 
   /* ---------- Interface ---------- */
   var root, panel, log, input, launcher, installPrompt = null, built = false;
+  var aiHistory = [], aiBusy = false, sendButton = null;
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installPrompt = e; });
 
   function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
@@ -150,6 +154,37 @@
   }
   function actionLink(label, href) { return function (m) { var a = el('a', 'chat-action', label); a.href = href; m.append(a); }; }
   function both() { var fs = Array.prototype.slice.call(arguments); return function (m) { fs.forEach(function (f) { if (f) f(m); }); }; }
+
+  async function askGemini(raw, l) {
+    if (aiBusy) return;
+    aiBusy = true;
+    if (input) input.disabled = true;
+    if (sendButton) sendButton.disabled = true;
+    var pending = say(S[l].thinking, 'bot');
+    try {
+      var response = await fetch('/api/ai/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ message: raw.slice(0, 1000), history: aiHistory.slice(-6) })
+      });
+      var data = await response.json();
+      if (!response.ok || !data.reply) throw new Error('AI request failed');
+      pending.remove();
+      say(data.reply, 'bot');
+      aiHistory.push({ role: 'user', text: raw.slice(0, 1000) });
+      aiHistory.push({ role: 'model', text: String(data.reply).slice(0, 6000) });
+      aiHistory = aiHistory.slice(-6);
+    } catch (error) {
+      pending.remove();
+      say(S[l].unavailable, 'bot');
+    } finally {
+      aiBusy = false;
+      if (input) input.disabled = false;
+      if (sendButton) sendButton.disabled = false;
+      if (input) input.focus();
+    }
+  }
 
   function reply(text) {
     var raw = String(text || '').trim();
@@ -190,7 +225,8 @@
     if (has(n, ['salut', 'bonjour', 'bonsoir', 'hello', 'hi', 'hey', 'سلام', 'مرحبا', 'اهلا', 'السلام عليكم'])) return say(s.hello, 'bot');
 
     var res = search(raw);
-    if (!res.filtered) return say(s.ask, 'bot');
+    if (!res.filtered) return askGemini(raw, l);
+    if (!res.items.length && !res.type && !res.prog && !res.sem) return askGemini(raw, l);
     if (!res.items.length) return say(s.none, 'bot', actionLink(s.request, 'request.html?q=' + encodeURIComponent(raw.slice(0, 200))));
     var more = actionLink(s.more, 'modules.html' + (res.prog ? '?programme=' + res.prog : ''));
     say(s.found, 'bot', both(resourceLinks(res.items, l), res.items.length > 5 ? more : null));
@@ -211,7 +247,7 @@
     log = el('div', 'chatbot-log'); log.setAttribute('role', 'log'); log.setAttribute('aria-live', 'polite');
     var chips = el('div', 'chatbot-chips');
     var form = el('form', 'chatbot-form'); input = el('input'); input.type = 'text'; input.maxLength = 200; input.autocomplete = 'off';
-    var send = el('button', '', ''); send.type = 'submit';
+    var send = el('button', '', ''); send.type = 'submit'; sendButton = send;
     form.append(input, send);
     panel.append(head, log, chips, form);
     root.append(launcher, panel);
