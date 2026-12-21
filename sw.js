@@ -13,7 +13,7 @@ const APP_FILES = [
   '/manifest.webmanifest', '/assets/css/style.css', '/assets/css/dark.css',
   '/assets/js/theme.js', '/assets/js/language.js', '/assets/js/catalogue.js',
   '/assets/js/announcements.js', '/assets/js/exams.js', '/assets/js/learning.js',
-  '/assets/js/site.js', '/assets/js/calendar.js', '/assets/js/chatbot.js',
+  '/assets/js/site.js', '/assets/js/calendar.js', '/assets/js/modules.js', '/assets/js/chatbot.js',
   '/assets/js/pwa.js', '/assets/js/motion.js',
   '/assets/images/preparation-logo.svg'
 ];
