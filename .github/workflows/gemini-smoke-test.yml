@@ -1,0 +1,27 @@
+name: Gemini API smoke test
+
+on:
+  push:
+    branches:
+      - feature/gemini-api-test
+
+permissions:
+  contents: read
+
+jobs:
+  gemini-smoke-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out test branch
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Test Gemini API
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: gemini-3.5-flash-lite
+        run: node scripts/test-gemini.js
