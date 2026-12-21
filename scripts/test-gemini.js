@@ -4,7 +4,7 @@
 // The API key is read only from the process environment and is never printed.
 
 const apiKey = process.env.GEMINI_API_KEY;
-const model = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 
 if (!apiKey) {
   console.error('Missing GEMINI_API_KEY. Set it in your local environment first.');
