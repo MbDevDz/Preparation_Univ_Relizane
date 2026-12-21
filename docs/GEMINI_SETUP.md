@@ -18,13 +18,13 @@ From the repository root:
 
 ```powershell
 $env:GEMINI_API_KEY = "PASTE_YOUR_KEY_HERE"
-$env:GEMINI_MODEL = "gemini-3.8-flash"
+$env:GEMINI_MODEL = "gemini-3.5-flash-lite"
 npm run ai:test
 Remove-Item Env:GEMINI_API_KEY
 Remove-Item Env:GEMINI_MODEL
 ```
 
-Use the exact model ID that AI Studio shows as available to your project. If `gemini-3.8-flash` is not listed with free quota, try `gemini-3.5-flash-lite` only if AI Studio explicitly shows it as free for your project.
+The selected project was tested successfully in AI Studio with `gemini-3.5-flash-lite`. Re-check the Rate Limits page before relying on free-tier access, because quotas and eligibility can change.
 
 The script makes one small text-only request and prints the requested model, served model and token usage. It never prints the API key. It uses Node.js built-in `fetch`; no additional package is required.
 
