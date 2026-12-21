@@ -1235,13 +1235,26 @@ async function handleAiChat(request, response) {
     }
 
     if (!upstream.ok) {
+      let providerStatus = '';
+      let providerMessage = '';
+      try {
+        const errorBody = await upstream.json();
+        providerStatus = String(errorBody?.error?.status || '').slice(0, 100);
+        providerMessage = String(errorBody?.error?.message || '').replace(/[\\r\\n\\t]+/g, ' ').slice(0, 500);
+      } catch {
+        providerMessage = 'Provider returned a non-JSON error response.';
+      }
+      console.error('Gemini API diagnostic:', JSON.stringify({
+        httpStatus: upstream.status,
+        model,
+        providerStatus,
+        providerMessage
+      }));
       if (upstream.status === 429) {
         sendJson(response, 429, { error: 'Le service IA a atteint sa limite temporaire. Réessayez plus tard.' });
       } else if (upstream.status === 403 || upstream.status === 401) {
-        console.error('Gemini API authentication or access error:', upstream.status);
         sendJson(response, 503, { error: 'Assistant IA temporairement indisponible.' });
       } else {
-        console.error('Gemini API request failed:', upstream.status);
         sendJson(response, 502, { error: 'Impossible de joindre le service IA.' });
       }
       return;
