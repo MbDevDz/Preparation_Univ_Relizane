@@ -68,13 +68,13 @@ self.addEventListener('fetch', event => {
     event.respondWith((async () => {
       const cache = await caches.open(DATA_CACHE);
       const cached = await cache.match(request);
-      const update = fetch(request).then(response => {
-        if (response.ok) cache.put(request, response.clone()).catch(() => {});
+      try {
+        const response = await fetch(request);
+        if (response.ok) await cache.put(request, response.clone()).catch(() => {});
         return response;
-      });
-      if (cached) { event.waitUntil(update.catch(() => {})); return cached; }
-      try { return await update; }
-      catch { return new Response('[]', { status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8' } }); }
+      } catch {
+        return cached || new Response('[]', { status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
+      }
     })());
     return;
   }
@@ -84,7 +84,7 @@ self.addEventListener('fetch', event => {
       const cache = await caches.open(FILE_CACHE);
       try {
         const response = await fetch(request);
-        if (response.ok) event.waitUntil(saveSmallPublicFile(request, response.clone()).catch(() => {}));
+        if (response.ok) await saveSmallPublicFile(request, response.clone()).catch(() => {});
         return response;
       } catch {
         return (await cache.match(request)) || new Response('Ce document n’a pas encore été ouvert avec une connexion Internet.', {
