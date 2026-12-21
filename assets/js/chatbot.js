@@ -246,7 +246,7 @@
     head.append(title, close);
     log = el('div', 'chatbot-log'); log.setAttribute('role', 'log'); log.setAttribute('aria-live', 'polite');
     var chips = el('div', 'chatbot-chips');
-    var form = el('form', 'chatbot-form'); input = el('input'); input.type = 'text'; input.maxLength = 200; input.autocomplete = 'off';
+    var form = el('form', 'chatbot-form'); input = el('input'); input.type = 'text'; input.maxLength = 1000; input.autocomplete = 'off';
     var send = el('button', '', ''); send.type = 'submit'; sendButton = send;
     form.append(input, send);
     panel.append(head, log, chips, form);
