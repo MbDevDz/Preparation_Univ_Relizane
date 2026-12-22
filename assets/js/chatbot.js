@@ -238,12 +238,12 @@
     root = el('div', 'chatbot'); root.dataset.noTranslate = '';
     launcher = el('button', 'chatbot-launcher'); launcher.type = 'button';
     launcher.setAttribute('aria-expanded', 'false'); launcher.setAttribute('aria-controls', 'chatbot-panel');
-    launcher.innerHTML = '<span aria-hidden="true">💬</span> <span class="chatbot-launcher-text"></span>';
+    launcher.innerHTML = '<span class="chatbot-launcher-mark" aria-hidden="true">✦</span><span class="chatbot-launcher-text"></span><span class="chatbot-launcher-pulse" aria-hidden="true"></span>';
     panel = el('section', 'chatbot-panel'); panel.id = 'chatbot-panel'; panel.hidden = true;
     panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-labelledby', 'chatbot-title');
-    var head = el('header', 'chatbot-head'); var title = el('strong', '', ''); title.id = 'chatbot-title';
+    var head = el('header', 'chatbot-head'); var identity = el('div', 'chatbot-identity'); var avatar = el('span', 'chatbot-avatar', '✦'); var identityCopy = el('span', 'chatbot-identity-copy'); var title = el('strong', '', ''); title.id = 'chatbot-title'; var subtitle = el('small', 'chatbot-subtitle', 'Gemini · Assistant universitaire'); identityCopy.append(title, subtitle); identity.append(avatar, identityCopy);
     var close = el('button', 'chatbot-close', '×'); close.type = 'button';
-    head.append(title, close);
+    head.append(identity, close);
     log = el('div', 'chatbot-log'); log.setAttribute('role', 'log'); log.setAttribute('aria-live', 'polite');
     var chips = el('div', 'chatbot-chips');
     var form = el('form', 'chatbot-form'); input = el('input'); input.type = 'text'; input.maxLength = 1000; input.autocomplete = 'off';
@@ -255,7 +255,7 @@
 
     function labels() {
       var c = lang(), t = S[c];
-      launcher.querySelector('.chatbot-launcher-text').textContent = t.open;
+      launcher.querySelector('.chatbot-launcher-text').textContent = t.open;\n      subtitle.textContent = c === 'ar' ? 'مساعدك الجامعي الذكي' : c === 'en' ? 'Your university study assistant' : 'Votre assistant universitaire';
       title.textContent = t.title; close.setAttribute('aria-label', t.close);
       input.placeholder = t.placeholder; input.setAttribute('aria-label', t.placeholder); send.textContent = t.send;
       panel.dir = c === 'ar' ? 'rtl' : 'ltr'; root.classList.toggle('is-rtl', c === 'ar');
@@ -271,7 +271,7 @@
 
     function toggle(open) {
       panel.hidden = !open; launcher.setAttribute('aria-expanded', String(open));
-      if (open) { if (!log.children.length) say(S[lang()].hello, 'bot'); input.focus(); }
+      if (open) { if (!log.children.length) say(S[lang()].hello, 'bot'); input.focus(); root.classList.add('is-open'); } else root.classList.remove('is-open');
       else launcher.focus();
     }
     launcher.addEventListener('click', function () { toggle(panel.hidden); });
