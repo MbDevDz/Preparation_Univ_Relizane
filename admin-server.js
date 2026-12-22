@@ -1284,8 +1284,24 @@ async function handleQuizApi(request, response, requestUrl) {
       return;
     }
     const parts=requestUrl.pathname.split('/').filter(Boolean);
-    if (request.method==='POST' && parts.length===4 && parts[2]==='quizzes' && parts[3] && parts[3]!=='generate') {
-      const id=parts[3], action=requestUrl.searchParams.get('action');
+    if (parts.length===3 && parts[1]==='quizzes' && parts[2] && request.method==='PATCH') {
+      const id=parts[2];
+      const existing=await databasePool.query('SELECT * FROM quiz_assessments WHERE id=$1',[id]);
+      if (!existing.rowCount) { sendJson(response,404,{error:'Évaluation introuvable.'}); return; }
+      const row=existing.rows[0];
+      if (row.status!=='draft' || (admin.role==='programme' && row.programme!==admin.programme)) { sendJson(response,403,{error:'Modification non autorisée.'}); return; }
+      const body=await readJsonBody(request,20000);
+      const payload=row.payload;
+      if (typeof body.title==='string') payload.title=body.title.trim().slice(0,160);
+      if (typeof body.description==='string') payload.description=body.description.trim().slice(0,500);
+      if (Array.isArray(body.questions) && body.questions.length===payload.questions.length && body.questions.every(q=>q && typeof q.prompt==='string' && Array.isArray(q.options) && q.options.length===4 && Number.isInteger(q.correctIndex) && q.correctIndex>=0 && q.correctIndex<4)) {
+        payload.questions=body.questions.map((q,i)=>({...payload.questions[i],prompt:q.prompt.slice(0,1200),options:q.options.map(v=>String(v).slice(0,500)),correctIndex:q.correctIndex,explanation:String(q.explanation||'').slice(0,1000)}));
+      } else if (body.questions !== undefined) { sendJson(response,400,{error:'Format des questions invalide.'}); return; }
+      await databasePool.query('UPDATE quiz_assessments SET title=$2,payload=$3::jsonb,updated_at=NOW() WHERE id=$1',[id,payload.title,JSON.stringify(payload)]);
+      sendJson(response,200,{saved:true}); return;
+    }
+    if (parts.length===3 && parts[1]==='quizzes' && parts[2] && request.method==='POST') {
+      const id=parts[2], action=requestUrl.searchParams.get('action');
       const existing=await databasePool.query('SELECT * FROM quiz_assessments WHERE id=$1',[id]);
       if (!existing.rowCount) { sendJson(response,404,{error:'Évaluation introuvable.'}); return; }
       const row=existing.rows[0];
