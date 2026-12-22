@@ -17,6 +17,7 @@
       { id: 'home', label: tr('Accueil', 'Home', 'الرئيسية'), icon: '⌂' },
       { id: 'inbox', label: tr('À traiter', 'To do', 'للمعالجة'), icon: '✉', badge: function () { return (me.role === 'principal' ? counts.pending : counts.rejected) + counts.requests + counts.unread; } },
       { id: 'resources', label: tr('Ressources', 'Resources', 'الموارد'), icon: '▤' },
+      { id: 'quizzes', label: tr('Quiz et examens IA', 'AI quizzes', 'اختبارات الذكاء الاصطناعي'), icon: '✦' },
       { id: 'calendar', label: tr('Calendrier et annonces', 'Calendar and announcements', 'الروزنامة والإعلانات'), icon: '▦' }
     ];
     if (me && me.role === 'principal') {
