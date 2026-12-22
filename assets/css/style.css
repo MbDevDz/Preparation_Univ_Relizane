@@ -855,3 +855,49 @@ html[dir="rtl"] .form-status { text-align: right; }
 .quiz-admin-section{margin:28px 0}.quiz-admin-grid{display:grid;grid-template-columns:minmax(260px,.85fr) minmax(320px,1.15fr);gap:16px;align-items:start}.quiz-generator,.quiz-editor{display:grid;gap:12px}.quiz-generator label,.quiz-editor label{display:grid;gap:6px;font-size:13px;font-weight:700}.quiz-generator input,.quiz-generator select,.quiz-editor input,.quiz-editor textarea{width:100%;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--white);color:var(--ink);font:inherit}.quiz-form-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.quiz-config-note,.quiz-review-note{padding:11px 13px;border-left:3px solid var(--coral);background:var(--paper);color:var(--muted);font-size:12px;line-height:1.55}.quiz-draft-card{padding:14px 0;border-top:1px solid var(--line)}.quiz-draft-card h4{margin:0 0 5px}.quiz-draft-meta{margin:0 0 9px;color:var(--muted);font-size:12px}.quiz-draft-actions,.quiz-editor-actions{display:flex;flex-wrap:wrap;gap:7px}.quiz-editor{margin-top:16px}.quiz-question-edit{display:grid;gap:8px;padding:14px;border:1px solid var(--line);border-radius:10px}.quiz-question-edit textarea{min-height:70px;resize:vertical}.quiz-options-edit{display:grid;grid-template-columns:1fr 1fr;gap:8px}.quiz-student-page{min-height:65vh}.quiz-hero{margin-bottom:18px}.quiz-public-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}.quiz-public-card{display:grid;align-content:start;gap:9px;padding:20px;border:1px solid var(--line);background:var(--white);border-radius:14px}.quiz-public-card h3{margin:0;font-family:var(--serif);font-size:23px}.quiz-public-card p{margin:0}.quiz-taking{display:grid;margin:24px 0;padding:clamp(16px,3vw,28px);gap:16px}.quiz-attempt-form{display:grid;gap:14px}.quiz-student-question{display:grid;gap:10px;margin:0;padding:16px;border:1px solid var(--line);border-radius:12px}.quiz-student-question legend{padding:0 5px;font-weight:750;line-height:1.5}.quiz-student-option{display:flex;align-items:flex-start;gap:9px;padding:9px 11px;border:1px solid var(--line);border-radius:9px;cursor:pointer}.quiz-student-option:has(input:checked){border-color:var(--green);background:var(--green-soft)}.quiz-correction{margin:10px 0;padding:13px;border:1px solid var(--line);border-radius:10px}.quiz-correction.is-correct{border-inline-start:4px solid #25845b}.quiz-correction.is-wrong{border-inline-start:4px solid var(--coral)}.quiz-result-score{font-size:24px;font-weight:800;color:var(--green)}.quiz-timer{position:sticky;top:8px;z-index:2;padding:10px 14px;border:1px solid var(--line);background:var(--white);font-weight:800}.drive-link-panel{margin:20px 0;padding:18px}.drive-resource-form{display:grid;gap:12px;max-width:850px}.drive-resource-form label{display:grid;gap:5px;font-size:13px;font-weight:700}.drive-resource-form input,.drive-resource-form select,.drive-resource-form textarea{width:100%;min-height:38px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--white);color:var(--ink);font:inherit}.drive-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 @media(max-width:800px){.quiz-admin-grid{grid-template-columns:1fr}.quiz-options-edit{grid-template-columns:1fr}}
 @media(max-width:560px){.quiz-form-row,.drive-form-grid{grid-template-columns:1fr}}
+
+
+/* Professional assistant and visitor announcements */
+.chatbot { z-index: 80; }
+.chatbot-launcher { min-height: 52px; padding: 9px 18px; border: 1px solid rgba(255,255,255,.2); border-radius: 999px; background: linear-gradient(135deg,#17344f,#245b70); box-shadow: 0 12px 30px rgba(14,39,58,.28); }
+.chatbot-launcher:hover { transform: translateY(-2px); box-shadow: 0 16px 34px rgba(14,39,58,.34); }
+.chatbot-panel { width: min(410px,calc(100vw - 28px)); height: min(610px,calc(100vh - 105px)); overflow: hidden; border: 1px solid rgba(23,52,79,.13); border-radius: 20px; box-shadow: 0 24px 70px rgba(8,27,43,.28); }
+.chatbot-head { min-height: 76px; padding: 14px 17px; background: linear-gradient(125deg,#17344f,#24617a); }
+.chatbot-identity { display:flex; align-items:center; gap:11px; min-width:0; }
+.chatbot-brand-avatar,.chat-msg-avatar { display:grid; flex:0 0 auto; place-items:center; border-radius:50%; font-weight:850; letter-spacing:-.04em; }
+.chatbot-brand-avatar { width:42px; height:42px; background:rgba(255,255,255,.16); border:1px solid rgba(255,255,255,.25); color:#fff; font-size:13px; }
+.chatbot-identity-copy { display:grid; gap:3px; }
+.chatbot-identity-copy strong { font-size:14px; }
+.chatbot-subtitle,.chatbot-presence { color:rgba(255,255,255,.78); font-size:10px; }
+.chatbot-presence:before { content:""; display:inline-block; width:6px; height:6px; margin-inline-end:6px; border-radius:50%; background:#76e2a8; }
+.chatbot-close { width:34px; height:34px; border-radius:50%; background:rgba(255,255,255,.12); font-size:23px; }
+.chatbot-log { gap:13px; padding:17px 14px; background:linear-gradient(180deg,#f8fafc,#fff); }
+.chat-msg { display:flex; align-items:flex-end; gap:8px; max-width:94%; padding:0; background:transparent!important; border:0!important; }
+.chat-msg.is-user { align-self:flex-end; }
+.chat-msg.is-bot { align-self:flex-start; }
+.chat-msg-avatar { width:27px; height:27px; background:#e4edf3; color:#17344f; font-size:9px; }
+.chat-msg-body { max-width:calc(100% - 35px); padding:11px 13px; border:1px solid #e4eaf0; border-radius:15px 15px 15px 4px; background:#fff; color:#23384a; box-shadow:0 3px 12px rgba(20,45,65,.045); font-size:13px; line-height:1.65; overflow-wrap:anywhere; }
+.chat-msg.is-user .chat-msg-body { border-color:#d5e6e8; border-radius:15px 15px 4px 15px; background:#e8f2f2; }
+.chat-results li { padding:8px 10px; border:1px solid #e8edf1; border-radius:9px; background:#fbfcfd; }
+.chat-results a { color:#1d526b; text-decoration:none; }
+.chat-results a:hover { text-decoration:underline; }
+.chat-action { border-radius:8px; }
+.chatbot-chips { gap:7px; padding:2px 14px 11px; background:#fff; }
+.chatbot-chip { padding:7px 10px; border-radius:999px; background:#f7fafb; font-size:10px; }
+.chatbot-form { gap:8px; padding:12px 14px 14px; background:#fff; }
+.chatbot-form input { min-height:43px; padding:9px 13px; border-color:#dce5eb; border-radius:12px; }
+.chatbot-form button { min-width:72px; border-radius:11px; background:#173f58; }
+.announcement-band.has-announcements { gap:12px; margin-top:18px; margin-bottom:8px; }
+.announcement-card { display:grid; gap:10px; padding:15px 17px; border:1px solid #dce6ec; border-inline-start:4px solid #2d7180; border-radius:13px; background:linear-gradient(120deg,#fff,#f7fafc); box-shadow:0 5px 18px rgba(18,44,63,.055); }
+.announcement-card.is-important { border-color:#f0d4d4; border-inline-start-color:#c64d55; background:linear-gradient(120deg,#fff,#fff8f7); }
+.announcement-card-head { display:flex; align-items:center; flex-wrap:wrap; gap:9px; }
+.announcement-card .announcement-icon { width:25px; height:25px; border-radius:8px; background:#2d7180; font-size:13px; }
+.announcement-card.is-important .announcement-icon { background:#c64d55; }
+.announcement-label { color:#244357; font-size:12px; letter-spacing:.01em; }
+.announcement-card.is-important .announcement-label { color:#8c3038; }
+.announcement-card .announcement-tag { margin-inline-start:auto; padding:5px 9px; border-radius:999px; background:#eaf0f4; color:#39576c; font-size:10px; }
+.announcement-card .announcement-text { margin:0; color:#263c4d; font-size:14px; font-weight:500; line-height:1.75; white-space:pre-line; }
+.announcement-card-footer { padding-top:8px; border-top:1px solid rgba(35,65,86,.09); color:#748493; font-size:10px; }
+.quiz-draft-card.is-published { padding-inline:12px; border-inline-start:3px solid #2d8b68; background:#f7fbf9; }
+.quiz-delete-button { color:#9b3d43; border-color:#e4c8ca; }
+@media(max-width:560px){.chatbot-panel{right:-2px;width:calc(100vw - 20px);height:min(590px,calc(100dvh - 92px));border-radius:17px}.chatbot.is-rtl .chatbot-panel{left:-2px}.announcement-card{padding:13px}.announcement-card .announcement-text{font-size:13px}}

@@ -131,8 +131,11 @@
 
   function say(text, who, extra) {
     var m = el('div', 'chat-msg is-' + who);
-    if (text) m.append(el('p', '', text));
-    if (extra) extra(m);
+    var body = el('div', 'chat-msg-body');
+    if (who === 'bot') m.append(el('span', 'chat-msg-avatar', 'AI'));
+    if (text) body.append(el('p', '', text));
+    if (extra) extra(body);
+    m.append(body);
     m.dir = 'auto';
     log.append(m); scroll();
     return m;
@@ -241,9 +244,17 @@
     launcher.innerHTML = '<span aria-hidden="true">💬</span> <span class="chatbot-launcher-text"></span>';
     panel = el('section', 'chatbot-panel'); panel.id = 'chatbot-panel'; panel.hidden = true;
     panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-labelledby', 'chatbot-title');
-    var head = el('header', 'chatbot-head'); var title = el('strong', '', ''); title.id = 'chatbot-title';
+    var head = el('header', 'chatbot-head');
+    var identity = el('div', 'chatbot-identity');
+    var avatar = el('span', 'chatbot-brand-avatar', 'AI');
+    var identityText = el('div', 'chatbot-identity-copy');
+    var title = el('strong', '', ''); title.id = 'chatbot-title';
+    var subtitle = el('small', 'chatbot-subtitle', '');
+    var presence = el('span', 'chatbot-presence', '');
+    identityText.append(title, subtitle, presence);
+    identity.append(avatar, identityText);
     var close = el('button', 'chatbot-close', '×'); close.type = 'button';
-    head.append(title, close);
+    head.append(identity, close);
     log = el('div', 'chatbot-log'); log.setAttribute('role', 'log'); log.setAttribute('aria-live', 'polite');
     var chips = el('div', 'chatbot-chips');
     var form = el('form', 'chatbot-form'); input = el('input'); input.type = 'text'; input.maxLength = 1000; input.autocomplete = 'off';
@@ -256,7 +267,10 @@
     function labels() {
       var c = lang(), t = S[c];
       launcher.querySelector('.chatbot-launcher-text').textContent = t.open;
-      title.textContent = t.title; close.setAttribute('aria-label', t.close);
+      title.textContent = t.title;
+      subtitle.textContent = c === 'ar' ? 'مساعدك الأكاديمي الذكي' : c === 'en' ? 'Your academic study assistant' : 'Votre assistant pédagogique intelligent';
+      presence.textContent = c === 'ar' ? 'متصل · جاهز للمساعدة' : c === 'en' ? 'Online · Ready to help' : 'En ligne · Prêt à vous aider';
+      close.setAttribute('aria-label', t.close);
       input.placeholder = t.placeholder; input.setAttribute('aria-label', t.placeholder); send.textContent = t.send;
       panel.dir = c === 'ar' ? 'rtl' : 'ltr'; root.classList.toggle('is-rtl', c === 'ar');
       chips.replaceChildren();
