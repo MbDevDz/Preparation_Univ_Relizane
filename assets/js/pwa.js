@@ -10,7 +10,7 @@
   function tx(k) { var l = text[lang()] || text.en; return l[k]; }
 
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (registration) { return registration.update(); }).catch(function () {}); });
   }
 
   /* Bandeau hors ligne */

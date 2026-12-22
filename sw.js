@@ -2,7 +2,8 @@
    Never cache admin pages, sessions, or non-public API responses. */
 'use strict';
 
-const CACHE_VERSION = 'prepa-relizane-v2';
+/* Increment this value whenever the offline asset set or cache policy changes. */
+const CACHE_VERSION = 'prepa-relizane-v3';
 const STATIC_CACHE = CACHE_VERSION + '-static';
 const DATA_CACHE = CACHE_VERSION + '-public-data';
 const FILE_CACHE = CACHE_VERSION + '-opened-files';
@@ -43,7 +44,14 @@ async function saveSmallPublicFile(request, response) {
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(STATIC_CACHE);
-    await Promise.all(APP_FILES.map(path => cache.add(path).catch(() => null)));
+    await Promise.all(APP_FILES.map(async path => {
+      try {
+        const response = await fetch(path, { cache: 'reload' });
+        if (response.ok) await cache.put(path, response);
+      } catch {
+        /* A failed precache must not prevent the new worker from installing. */
+      }
+    }));
     await self.skipWaiting();
   })());
 });
@@ -69,7 +77,7 @@ self.addEventListener('fetch', event => {
       const cache = await caches.open(DATA_CACHE);
       const cached = await cache.match(request);
       try {
-        const response = await fetch(request);
+        const response = await fetch(request, { cache: 'no-cache' });
         if (response.ok) await cache.put(request, response.clone()).catch(() => {});
         return response;
       } catch {
@@ -98,7 +106,7 @@ self.addEventListener('fetch', event => {
   if (request.mode === 'navigate') {
     event.respondWith((async () => {
       try {
-        const response = await fetch(request);
+        const response = await fetch(request, { cache: 'no-cache' });
         if (response.ok && response.headers.get('content-type')?.includes('text/html')) {
           const cache = await caches.open(STATIC_CACHE);
           cache.put(request, response.clone()).catch(() => {});
@@ -115,16 +123,15 @@ self.addEventListener('fetch', event => {
   }
 
   if (url.pathname.startsWith('/assets/') || url.pathname === '/manifest.webmanifest') {
+    /* Network-first: new deployments are visible immediately; cached files are offline fallback only. */
     event.respondWith((async () => {
       const cache = await caches.open(STATIC_CACHE);
-      const cached = await cache.match(request);
-      if (cached) return cached;
       try {
-        const response = await fetch(request);
+        const response = await fetch(request, { cache: 'no-cache' });
         if (response.ok) cache.put(request, response.clone()).catch(() => {});
         return response;
       } catch {
-        return cached || Response.error();
+        return (await cache.match(request)) || Response.error();
       }
     })());
   }
