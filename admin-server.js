@@ -188,10 +188,14 @@ async function initializeDatabase() {
   await databasePool.query(`
     CREATE TABLE IF NOT EXISTS quiz_attempts (
       id UUID PRIMARY KEY, quiz_id UUID NOT NULL REFERENCES quiz_assessments(id) ON DELETE CASCADE,
-      answers JSONB NOT NULL, score NUMERIC NOT NULL, total NUMERIC NOT NULL, submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      answers JSONB NOT NULL, score NUMERIC NOT NULL, total NUMERIC NOT NULL,
+      candidate_id TEXT, started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      status TEXT NOT NULL DEFAULT 'submitted', submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
-
+  await databasePool.query('ALTER TABLE quiz_attempts ADD COLUMN IF NOT EXISTS candidate_id TEXT');
+  await databasePool.query('ALTER TABLE quiz_attempts ADD COLUMN IF NOT EXISTS started_at TIMESTAMPTZ NOT NULL DEFAULT NOW()');
+  await databasePool.query("ALTER TABLE quiz_attempts ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'submitted'");
   await databasePool.query('SELECT 1');
   console.log('Connexion PostgreSQL établie.');
 }
@@ -1006,6 +1010,29 @@ async function saveResource(request, response, requestUrl, actor) {
   }
 }
 
+function normalizeGoogleDriveUrl(value) {
+  let url;try{url=new URL(String(value||'').trim());}catch{return null;}
+  if(url.protocol!=='https:'||!['drive.google.com','docs.google.com'].includes(url.hostname.toLowerCase())||url.username||url.password)return null;
+  const patterns=[/^\/file\/d\/[A-Za-z0-9_-]{10,120}\/(view|preview)$/,/^\/drive\/folders\/[A-Za-z0-9_-]{10,120}$/,/^\/(document|spreadsheets|presentation)\/d\/[A-Za-z0-9_-]{10,120}\/(edit|view)$/];
+  if(!patterns.some(pattern=>pattern.test(url.pathname)))return null;
+  url.hash='';return url.toString();
+}
+async function handleDriveResource(request,response,actor) {
+  if(!sameOrigin(request)){sendJson(response,403,{error:'Origine refusée.'});request.resume();return;}
+  try{
+    const body=await readJsonBody(request,12000);
+    const title=String(body.title||'').trim(),moduleName=String(body.module||'').trim(),category=String(body.category||''),type=String(body.type||''),programme=String(body.programme||''),semester=String(body.semester||''),description=String(body.description||'').trim(),driveUrl=normalizeGoogleDriveUrl(body.driveUrl);
+    if(!title||title.length>100||!moduleName||moduleName.length>100||description.length>240||!driveUrl||!uploadFolders.has(category)||!resourceTypes.has(type)||!programmes.has(programme)||!semesters.has(semester)){sendJson(response,400,{error:'Vérifiez le titre, le module, le parcours, le semestre, le type et le lien Google Drive.'});return;}
+    if(actor.role==='programme'&&actor.programme!==programme){sendJson(response,403,{error:'Votre compte ne peut gérer que les ressources de son parcours.'});return;}
+    const catalogue=await readCatalogue();
+    if(catalogue.some(item=>item.href===driveUrl||item.driveUrl===driveUrl)){sendJson(response,409,{error:'Ce lien Google Drive existe déjà dans le catalogue.'});return;}
+    const resource={title,module:moduleName,category,type,programme,semester,description,file:'Google Drive',href:driveUrl,driveUrl,addedAt:new Date().toISOString()};
+    await writeCatalogue([...catalogue,resource]);
+    await logActivity(actor,'drive_resource_created',{title,module:moduleName,category,type,programme,semester,href:driveUrl});
+    sendJson(response,201,{resource});
+  }catch(error){sendJson(response,error.statusCode||400,{error:error.message||'Impossible d’enregistrer ce lien.'});}
+}
+
 async function deleteResource(response, requestUrl, actor) {
   const href = requestUrl.searchParams.get('href') || '';
   const catalogue = await readCatalogue();
@@ -1019,6 +1046,12 @@ async function deleteResource(response, requestUrl, actor) {
   if (actor.role === 'programme' && actor.programme !== resource.programme) {
     sendJson(response, 403, { error: 'Votre compte ne peut supprimer que les ressources de son parcours.' });
     return;
+  }
+  if(resource.driveUrl){
+    const updatedCatalogue=catalogue.filter((_,index)=>index!==resourceIndex);
+    await writeCatalogue(updatedCatalogue);
+    await logActivity(actor,'drive_resource_deleted',{title:resource.title,module:resource.module||'',href:resource.driveUrl});
+    sendJson(response,200,{deleted:resource});return;
   }
   let decodedHref;
   try {
@@ -1158,7 +1191,6 @@ async function handlePending(request, response, requestUrl) {
 }
 
 
-
 const quizGenerationAttempts = new Map();
 
 function quizRateLimited(request) {
@@ -1218,32 +1250,65 @@ async function handleQuizApi(request, response, requestUrl) {
   const admin = getSessionAdmin(request);
   const publicMatch = requestUrl.pathname === '/api/public/quizzes' || requestUrl.pathname.startsWith('/api/public/quizzes/');
   if (publicMatch && request.method === 'GET') {
-    if (!databasePool) { sendJson(response, 503, { error: 'Base de données indisponible.' }); return; }
-    const publicId = requestUrl.pathname.split('/').filter(Boolean)[3];
-    if (publicId) {
-      const result = await databasePool.query("SELECT id,programme,semester,module,title,language,payload FROM quiz_assessments WHERE id=$1 AND status='published'",[publicId]);
-      if (!result.rowCount) { sendJson(response,404,{error:'Évaluation introuvable.'}); return; }
-      const item=result.rows[0], payload=item.payload;
-      sendJson(response,200,{item:{id:item.id,programme:item.programme,semester:item.semester,module:item.module,title:item.title,language:item.language,description:payload.description,questions:payload.questions.map(({id,prompt,options,difficulty})=>({id,prompt,options,difficulty}))}});
+    if (!databasePool) { sendJson(response,503,{error:'Base de données indisponible.'}); return; }
+    const publicId=requestUrl.pathname.split('/').filter(Boolean)[3];
+    if(publicId){
+      const result=await databasePool.query("SELECT id,programme,semester,module,title,language,payload FROM quiz_assessments WHERE id=$1 AND status='published'",[publicId]);
+      if(!result.rowCount){sendJson(response,404,{error:'Évaluation introuvable.'});return;}
+      const item=result.rows[0],payload=item.payload;
+      sendJson(response,200,{item:{id:item.id,programme:item.programme,semester:item.semester,module:item.module,title:item.title,language:item.language,description:payload.description,question_count:payload.questions.length,timeLimitMinutes:payload.timeLimitMinutes||30,maxAttempts:payload.maxAttempts||2}});
       return;
     }
-    const result = await databasePool.query("SELECT id,programme,semester,module,title,language,payload->>'description' AS description, jsonb_array_length(payload->'questions') AS question_count FROM quiz_assessments WHERE status='published' ORDER BY published_at DESC");
-    sendJson(response, 200, { items: result.rows }); return;
+    const result=await databasePool.query("SELECT id,programme,semester,module,title,language,payload->>'description' AS description,jsonb_array_length(payload->'questions') AS question_count,COALESCE((payload->>'timeLimitMinutes')::int,30) AS time_limit_minutes,COALESCE((payload->>'maxAttempts')::int,2) AS max_attempts FROM quiz_assessments WHERE status='published' ORDER BY published_at DESC");
+    sendJson(response,200,{items:result.rows});return;
   }
   if (publicMatch && request.method === 'POST') {
-    if (!databasePool || !requestUrl.pathname.endsWith('/attempt')) { request.resume(); sendJson(response,404,{error:'Route introuvable.'}); return; }
-    try {
-      const quizId=requestUrl.pathname.split('/').filter(Boolean)[3];
-      const body=await readJsonBody(request,12000);
-      const found=await databasePool.query("SELECT payload FROM quiz_assessments WHERE id=$1 AND status='published'",[quizId]);
-      if (!found.rowCount) { sendJson(response,404,{error:'Évaluation introuvable.'}); return; }
-      const questions=found.rows[0].payload.questions;
-      if (!Array.isArray(body.answers) || body.answers.length>questions.length) { sendJson(response,400,{error:'Réponses invalides.'}); return; }
-      let score=0;
-      const corrections=questions.map((q,index)=>{const submitted=Number(body.answers[index]);const correct=submitted===q.correctIndex;if(correct)score++;return {questionId:q.id,correctIndex:q.correctIndex,correct,explanation:q.explanation||''};});
-      await databasePool.query('INSERT INTO quiz_attempts(id,quiz_id,answers,score,total) VALUES($1,$2,$3::jsonb,$4,$5)',[randomUUID(),quizId,JSON.stringify(body.answers),score,questions.length]);
-      sendJson(response,200,{score,total:questions.length,corrections});return;
-    } catch(error) { sendJson(response,400,{error:'Impossible de corriger cette tentative.'});return; }
+    if(!databasePool){request.resume();sendJson(response,503,{error:'Base de données indisponible.'});return;}
+    try{
+      const parts=requestUrl.pathname.split('/').filter(Boolean),quizId=parts[3],body=await readJsonBody(request,16000);
+      if(requestUrl.pathname.endsWith('/start')){
+        const candidateId=String(body.candidateId||'');
+        if(!/^[a-f0-9-]{36}$/i.test(candidateId)){sendJson(response,400,{error:'Identifiant candidat invalide.'});return;}
+        const found=await databasePool.query("SELECT id,programme,semester,module,title,language,payload FROM quiz_assessments WHERE id=$1 AND status='published'",[quizId]);
+        if(!found.rowCount){sendJson(response,404,{error:'Évaluation introuvable.'});return;}
+        const item=found.rows[0],payload=item.payload,maxAttempts=Math.max(1,Math.min(5,Number(payload.maxAttempts)||2));
+        const used=await databasePool.query('SELECT COUNT(*)::int AS count FROM quiz_attempts WHERE quiz_id=$1 AND candidate_id=$2',[quizId,candidateId]);
+        if(used.rows[0].count>=maxAttempts){sendJson(response,429,{error:'Nombre maximal de tentatives atteint.'});return;}
+        const attemptId=randomUUID();
+        await databasePool.query("INSERT INTO quiz_attempts(id,quiz_id,answers,score,total,candidate_id,status) VALUES($1,$2,'{}'::jsonb,0,$3,$4,'in_progress')",[attemptId,quizId,payload.questions.length,candidateId]);
+        const shuffle=items=>{const copy=items.slice();for(let i=copy.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[copy[i],copy[j]]=[copy[j],copy[i]];}return copy;};
+        const questions=shuffle(payload.questions).map(question=>{const options=shuffle(question.options.map((text,index)=>({text,index})));return{id:question.id,prompt:question.prompt,options:options.map(x=>x.text),optionKeys:options.map(x=>x.index),difficulty:question.difficulty};});
+        sendJson(response,201,{attemptId,item:{id:item.id,programme:item.programme,semester:item.semester,module:item.module,title:item.title,language:item.language,description:payload.description,timeLimitMinutes:payload.timeLimitMinutes||30,maxAttempts,attemptsUsed:used.rows[0].count,questions}});
+        return;
+      }
+      if(requestUrl.pathname.endsWith('/attempt')){
+        const candidateId=String(body.candidateId||''),attemptId=String(body.attemptId||'');
+        if(!/^[a-f0-9-]{36}$/i.test(candidateId)||!/^([a-f0-9-]{36})$/i.test(attemptId)||!Array.isArray(body.answers)){sendJson(response,400,{error:'Réponses ou identifiant de tentative invalides.'});return;}
+        const found=await databasePool.query("SELECT payload FROM quiz_assessments WHERE id=$1 AND status='published'",[quizId]);
+        if(!found.rowCount){sendJson(response,404,{error:'Évaluation introuvable.'});return;}
+        const payload=found.rows[0].payload,questions=payload.questions;
+        const attempt=await databasePool.query("SELECT id,started_at FROM quiz_attempts WHERE id=$1 AND quiz_id=$2 AND candidate_id=$3 AND status='in_progress'",[attemptId,quizId,candidateId]);
+        if(!attempt.rowCount){sendJson(response,409,{error:'Cette tentative est invalide, déjà envoyée ou expirée.'});return;}
+        const startedAt=new Date(attempt.rows[0].started_at).getTime(),limitSeconds=Math.max(5,Math.min(180,Number(payload.timeLimitMinutes)||30))*60;
+        if(!Number.isFinite(startedAt)||Date.now()-startedAt>limitSeconds*1000+10000){
+          await databasePool.query("UPDATE quiz_attempts SET status='expired',submitted_at=NOW() WHERE id=$1 AND status='in_progress'",[attemptId]);
+          sendJson(response,410,{error:'Le temps imparti est dépassé. Cette tentative est clôturée.'});return;
+        }
+        if(body.answers.length!==questions.length){sendJson(response,400,{error:'Le nombre de réponses ne correspond pas aux questions.'});return;}
+        const submitted=new Map();
+        for(const answer of body.answers){
+          if(!answer||typeof answer.questionId!=='string'||!Number.isInteger(Number(answer.optionIndex))||Number(answer.optionIndex)<-1||Number(answer.optionIndex)>3||submitted.has(answer.questionId)){sendJson(response,400,{error:'Format des réponses invalide.'});return;}
+          submitted.set(answer.questionId,Number(answer.optionIndex));
+        }
+        if(questions.some(question=>!submitted.has(question.id))){sendJson(response,400,{error:'Certaines réponses sont manquantes.'});return;}
+        let score=0;
+        const corrections=questions.map(question=>{const correct=submitted.get(question.id)===question.correctIndex;if(correct)score++;return{questionId:question.id,prompt:question.prompt,correctOption:question.options[question.correctIndex],correct,explanation:question.explanation||''};});
+        const saved=await databasePool.query("UPDATE quiz_attempts SET answers=$2::jsonb,score=$3,total=$4,status='submitted',submitted_at=NOW() WHERE id=$1 AND status='in_progress' RETURNING id",[attemptId,JSON.stringify({candidateId,answers:body.answers}),score,questions.length]);
+        if(!saved.rowCount){sendJson(response,409,{error:'Cette tentative a déjà été envoyée.'});return;}
+        sendJson(response,200,{score,total:questions.length,corrections});return;
+      }
+      request.resume();sendJson(response,404,{error:'Route introuvable.'});return;
+    }catch(error){console.error('Quiz attempt error:',error.message);sendJson(response,400,{error:'Impossible de traiter cette tentative.'});return;}
   }
   if (!admin) { sendJson(response, 401, { error: 'Connexion administrateur requise.' }); request.resume(); return; }
   if (!sameOrigin(request)) { sendJson(response, 403, { error: 'Origine refusée.' }); request.resume(); return; }
@@ -1263,6 +1328,8 @@ async function handleQuizApi(request, response, requestUrl) {
       const semester = String(body.semester || '');
       const moduleName = String(body.module || '').trim().slice(0,100);
       const count = Math.max(5, Math.min(20, Number(body.count) || 10));
+      const timeLimitMinutes = Math.max(5, Math.min(180, Number(body.timeLimitMinutes) || 30));
+      const maxAttempts = Math.max(1, Math.min(5, Number(body.maxAttempts) || 2));
       const kind = ['quiz','exam'].includes(body.kind) ? body.kind : 'quiz';
       if (!programmes.has(programme) || (admin.role === 'programme' && admin.programme !== programme) || !semesters.has(semester) || !moduleName) {
         sendJson(response, 400, { error: 'Parcours, semestre ou module invalide.' }); return;
@@ -1270,12 +1337,13 @@ async function handleQuizApi(request, response, requestUrl) {
       const apiKey = process.env.GEMINI_API_KEY;
       if (!apiKey) { sendJson(response, 503, { error: 'Gemini est indisponible.' }); return; }
       const context = await getQuizSourceContext(programme, semester, moduleName);
-      const language = ['fr','ar','en'].includes(body.language) ? body.language : 'auto';
-      const langInstruction = language === 'auto' ? 'Use the predominant language of the supplied course excerpts; if no excerpt exists, use French.' : ({fr:'French',ar:'Modern Standard Arabic',en:'English'})[language];
+      const language = ['fr','ar','en'].includes(body.language) ? body.language : 'multi';
+      const langInstruction = language === 'multi' ? 'Use the predominant language of the supplied course excerpts (French, Arabic, or English). If resources mix languages, choose the predominant language and preserve technical terms.' : ({fr:'French',ar:'Modern Standard Arabic',en:'English'})[language];
       const prompt = [
         'Create an original university-level assessment as strict JSON only.',
         'Return exactly: {"title":"...","description":"...","language":"fr|ar|en","questions":[{"prompt":"...","options":["A","B","C","D"],"correctIndex":0,"explanation":"...","difficulty":"easy|medium|hard"}]}',
         'Generate exactly '+count+' multiple-choice questions. Mix difficulty: roughly one third easy, one third medium, one third hard.',
+        'Assessment duration: '+timeLimitMinutes+' minutes. Maximum attempts: '+maxAttempts+'. The server randomizes question and answer order for every attempt.',
         'Language: '+langInstruction+'.',
         'Assessment type: '+(kind==='exam'?'practice exam':'quiz')+'.',
         'Academic scope: '+programme+', '+semester+', module '+moduleName+'.',
@@ -1302,7 +1370,7 @@ async function handleQuizApi(request, response, requestUrl) {
       quiz.questions = quiz.questions.map((q,i)=>({id:randomUUID(),prompt:String(q.prompt).slice(0,1200),options:q.options.map(v=>String(v).slice(0,500)),correctIndex:q.correctIndex,explanation:String(q.explanation||'').slice(0,1000),difficulty:q.difficulty}));
       quiz.description=String(quiz.description||'').slice(0,500);
       const id=randomUUID();
-      const payload={...quiz,sourceMode:'both',sourceResources:context.resources,reviewNote:context.readableCount?'Le texte de '+context.readableCount+' PDF de cours a été transmis à Gemini, avec les métadonnées du catalogue. Vérifiez chaque question avant publication.':(!context.r2Available?'R2 n’est pas configuré sur staging : seules les métadonnées des ressources ont été utilisées, avec les connaissances générales de Gemini. Configurez R2 pour exploiter le texte des PDF.':'Aucun texte de PDF lisible n’a été extrait : les métadonnées et les connaissances générales de Gemini ont servi de contexte.')};
+      const payload={...quiz,sourceMode:'both',timeLimitMinutes,maxAttempts,shuffleQuestions:true,shuffleOptions:true,sourceResources:context.resources,reviewNote:context.readableCount?'Le texte de '+context.readableCount+' PDF de cours a été transmis à Gemini, avec les métadonnées du catalogue. Vérifiez chaque question avant publication.':(!context.r2Available?'R2 n’est pas configuré sur staging : seules les métadonnées des ressources ont été utilisées, avec les connaissances générales de Gemini. Configurez R2 pour exploiter le texte des PDF.':'Aucun texte de PDF lisible n’a été extrait : les métadonnées et les connaissances générales de Gemini ont servi de contexte.')};
       await databasePool.query('INSERT INTO quiz_assessments(id,programme,semester,module,title,language,status,payload,created_by) VALUES($1,$2,$3,$4,$5,$6,\'draft\',$7::jsonb,$8)',
         [id,programme,semester,moduleName,String(quiz.title||'Évaluation générée').slice(0,160),String(quiz.language||language),JSON.stringify(payload),admin.id]);
       await logActivity(admin,'quiz_generated',{id,module:moduleName,programme,questions:count});
@@ -2303,11 +2371,6 @@ const server = http.createServer((request, response) => {
     return;
   }
 
-  if (requestUrl.pathname === '/api/quizzes' || requestUrl.pathname.startsWith('/api/quizzes/') || requestUrl.pathname === '/api/public/quizzes' || requestUrl.pathname.startsWith('/api/public/quizzes/')) {
-    handleQuizApi(request, response, requestUrl).catch((error) => { if (!response.headersSent) sendJson(response, 500, { error: 'Erreur du service des évaluations.' }); });
-    return;
-  }
-
   if (requestUrl.pathname === '/api/ai/chat') {
     handleAiChat(request, response);
     return;
@@ -2354,6 +2417,18 @@ const server = http.createServer((request, response) => {
     });
     response.end(JSON.stringify({ authenticated: false }));
     return;
+  }
+
+  if(requestUrl.pathname==='/api/public/quizzes'||requestUrl.pathname.startsWith('/api/public/quizzes/')){
+    handleQuizApi(request,response,requestUrl).catch(error=>{if(!response.headersSent)sendJson(response,500,{error:'Impossible de charger cette évaluation.'});});return;
+  }
+  if(requestUrl.pathname==='/api/quizzes'||requestUrl.pathname.startsWith('/api/quizzes/')){
+    handleQuizApi(request,response,requestUrl).catch(error=>{if(!response.headersSent)sendJson(response,500,{error:'Impossible de traiter cette opération.'});});return;
+  }
+  if(requestUrl.pathname==='/api/resources/drive'&&request.method==='POST'){
+    const actor=getSessionAdmin(request);
+    if(!actor){sendJson(response,401,{error:'Connexion administrateur requise.'});request.resume();return;}
+    handleDriveResource(request,response,actor);return;
   }
 
   if (!protectAdminRoute(request, response, requestUrl.pathname)) {
