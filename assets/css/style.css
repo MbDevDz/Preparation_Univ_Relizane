@@ -901,3 +901,52 @@ html[dir="rtl"] .form-status { text-align: right; }
 .quiz-draft-card.is-published { padding-inline:12px; border-inline-start:3px solid #2d8b68; background:#f7fbf9; }
 .quiz-delete-button { color:#9b3d43; border-color:#e4c8ca; }
 @media(max-width:560px){.chatbot-panel{right:-2px;width:calc(100vw - 20px);height:min(590px,calc(100dvh - 92px));border-radius:17px}.chatbot.is-rtl .chatbot-panel{left:-2px}.announcement-card{padding:13px}.announcement-card .announcement-text{font-size:13px}}
+
+/* Dark theme refinements: assistant, announcements and quiz management */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #e7edf4;
+  --muted: #a5b4c3;
+  --paper: #111c28;
+  --white: #192635;
+  --green: #244b68;
+  --green-soft: #263d4d;
+  --line: #344658;
+  --blue: #24394a;
+}
+:root[data-theme="dark"] body { background:#101923; color:var(--ink); }
+:root[data-theme="dark"] .chatbot-panel { border-color:#3a5064; background:#172331; color:#e7edf4; }
+:root[data-theme="dark"] .chatbot-log { background:linear-gradient(180deg,#142130,#192635); }
+:root[data-theme="dark"] .chat-msg-avatar { background:#294258; color:#e5f0f7; }
+:root[data-theme="dark"] .chat-msg-body { border-color:#3b5063; background:#223243; color:#e7edf4; box-shadow:0 3px 12px rgba(0,0,0,.18); }
+:root[data-theme="dark"] .chat-msg.is-user .chat-msg-body { border-color:#365d68; background:#24434d; color:#eff8fa; }
+:root[data-theme="dark"] .chat-results li { border-color:#3a4c5d; background:#1b2a39; }
+:root[data-theme="dark"] .chat-results a { color:#9bd5ed; }
+:root[data-theme="dark"] .chatbot-chips,
+:root[data-theme="dark"] .chatbot-form { border-color:#34485a; background:#192635; }
+:root[data-theme="dark"] .chatbot-chip { border:1px solid #40576b; background:#223447; color:#e4edf5; }
+:root[data-theme="dark"] .chatbot-form input { border-color:#40576b; background:#101b27; color:#edf4fa; }
+:root[data-theme="dark"] .chatbot-form input::placeholder { color:#91a2b3; }
+:root[data-theme="dark"] .announcement-card { border-color:#3a5062; background:linear-gradient(120deg,#1b2a39,#202f3e); box-shadow:0 5px 18px rgba(0,0,0,.18); }
+:root[data-theme="dark"] .announcement-card.is-important { border-color:#65464d; border-inline-start-color:#e1787e; background:linear-gradient(120deg,#30252d,#382a32); }
+:root[data-theme="dark"] .announcement-label { color:#c8e0ed; }
+:root[data-theme="dark"] .announcement-card.is-important .announcement-label { color:#ffc0c2; }
+:root[data-theme="dark"] .announcement-card .announcement-tag { background:#2c4052; color:#c6d8e7; }
+:root[data-theme="dark"] .announcement-card .announcement-text { color:#e1eaf2; }
+:root[data-theme="dark"] .announcement-card-footer { border-color:#3b4d5d; color:#9eafbf; }
+:root[data-theme="dark"] .quiz-draft-card.is-published { border-inline-start-color:#55bd91; background:#1b302e; }
+:root[data-theme="dark"] .quiz-question-edit { border-color:#3a5062; background:#1b2a39; }
+:root[data-theme="dark"] .quiz-generator input,
+:root[data-theme="dark"] .quiz-generator select,
+:root[data-theme="dark"] .quiz-editor input,
+:root[data-theme="dark"] .quiz-editor textarea,
+:root[data-theme="dark"] .quiz-editor select { border-color:#40566a; background:#111e2b; color:#e7edf4; }
+:root[data-theme="dark"] .quiz-review-note,
+:root[data-theme="dark"] .quiz-config-note { background:#202f3e; color:#b5c2cf; }
+.quiz-draft-actions { display:flex !important; flex-wrap:wrap; align-items:center; gap:9px; margin-top:12px; visibility:visible !important; opacity:1 !important; }
+.quiz-draft-actions .quiz-action-button { display:inline-flex !important; min-height:40px; align-items:center; justify-content:center; padding:8px 14px; border-radius:8px; font-weight:750; visibility:visible !important; opacity:1 !important; }
+.quiz-draft-actions .quiz-action-edit { border-color:#557b98; background:#eaf2f8; color:#17344f; }
+.quiz-draft-actions .quiz-action-edit:hover { background:#d9e8f2; }
+.quiz-draft-actions .quiz-delete-button { border-color:#e0b8bc; background:#fff0f0; color:#9b303b; }
+:root[data-theme="dark"] .quiz-draft-actions .quiz-action-edit { border-color:#557b98; background:#243e52; color:#e4f2fb; }
+:root[data-theme="dark"] .quiz-draft-actions .quiz-delete-button { border-color:#744b52; background:#3a2930; color:#ffc3c7; }
