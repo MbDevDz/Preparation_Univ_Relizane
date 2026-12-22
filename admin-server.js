@@ -1213,11 +1213,34 @@ async function getQuizSourceContext(programme, semester, moduleName) {
 
 async function handleQuizApi(request, response, requestUrl) {
   const admin = getSessionAdmin(request);
-  const publicMatch = requestUrl.pathname === '/api/public/quizzes';
+  const publicMatch = requestUrl.pathname === '/api/public/quizzes' || requestUrl.pathname.startsWith('/api/public/quizzes/');
   if (publicMatch && request.method === 'GET') {
     if (!databasePool) { sendJson(response, 503, { error: 'Base de données indisponible.' }); return; }
+    const publicId = requestUrl.pathname.split('/').filter(Boolean)[3];
+    if (publicId) {
+      const result = await databasePool.query("SELECT id,programme,semester,module,title,language,payload FROM quiz_assessments WHERE id=$1 AND status='published'",[publicId]);
+      if (!result.rowCount) { sendJson(response,404,{error:'Évaluation introuvable.'}); return; }
+      const item=result.rows[0], payload=item.payload;
+      sendJson(response,200,{item:{id:item.id,programme:item.programme,semester:item.semester,module:item.module,title:item.title,language:item.language,description:payload.description,questions:payload.questions.map(({id,prompt,options,difficulty})=>({id,prompt,options,difficulty}))}});
+      return;
+    }
     const result = await databasePool.query("SELECT id,programme,semester,module,title,language,payload->>'description' AS description, jsonb_array_length(payload->'questions') AS question_count FROM quiz_assessments WHERE status='published' ORDER BY published_at DESC");
     sendJson(response, 200, { items: result.rows }); return;
+  }
+  if (publicMatch && request.method === 'POST') {
+    if (!databasePool || !requestUrl.pathname.endsWith('/attempt')) { request.resume(); sendJson(response,404,{error:'Route introuvable.'}); return; }
+    try {
+      const quizId=requestUrl.pathname.split('/').filter(Boolean)[3];
+      const body=await readJsonBody(request,12000);
+      const found=await databasePool.query("SELECT payload FROM quiz_assessments WHERE id=$1 AND status='published'",[quizId]);
+      if (!found.rowCount) { sendJson(response,404,{error:'Évaluation introuvable.'}); return; }
+      const questions=found.rows[0].payload.questions;
+      if (!Array.isArray(body.answers) || body.answers.length>questions.length) { sendJson(response,400,{error:'Réponses invalides.'}); return; }
+      let score=0;
+      const corrections=questions.map((q,index)=>{const submitted=Number(body.answers[index]);const correct=submitted===q.correctIndex;if(correct)score++;return {questionId:q.id,correctIndex:q.correctIndex,correct,explanation:q.explanation||''};});
+      await databasePool.query('INSERT INTO quiz_attempts(id,quiz_id,answers,score,total) VALUES($1,$2,$3::jsonb,$4,$5)',[randomUUID(),quizId,JSON.stringify(body.answers),score,questions.length]);
+      sendJson(response,200,{score,total:questions.length,corrections});return;
+    } catch(error) { sendJson(response,400,{error:'Impossible de corriger cette tentative.'});return; }
   }
   if (!admin) { sendJson(response, 401, { error: 'Connexion administrateur requise.' }); request.resume(); return; }
   if (!sameOrigin(request)) { sendJson(response, 403, { error: 'Origine refusée.' }); request.resume(); return; }
