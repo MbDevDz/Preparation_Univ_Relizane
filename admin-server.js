@@ -1383,7 +1383,11 @@ async function handleQuizApi(request, response, requestUrl) {
       const existing=await databasePool.query('SELECT * FROM quiz_assessments WHERE id=$1',[id]);
       if (!existing.rowCount) { sendJson(response,404,{error:'Évaluation introuvable.'}); return; }
       const row=existing.rows[0];
-      if (row.status!=='draft' || (admin.role==='programme' && row.programme!==admin.programme)) { sendJson(response,403,{error:'Modification non autorisée.'}); return; }
+      if (admin.role==='programme' && row.programme!==admin.programme) { sendJson(response,403,{error:'Modification non autorisée.'}); return; }
+      if (row.status==='published') {
+        const active=await databasePool.query("SELECT COUNT(*)::int AS count FROM quiz_attempts WHERE quiz_id=$1 AND status='in_progress'",[id]);
+        if (active.rows[0].count>0) { sendJson(response,409,{error:'Une tentative est en cours. Réessayez après sa clôture.'}); return; }
+      }
       const body=await readJsonBody(request,20000);
       const payload=row.payload;
       if (typeof body.title==='string') payload.title=body.title.trim().slice(0,160);
@@ -1408,7 +1412,8 @@ async function handleQuizApi(request, response, requestUrl) {
       }
       if (action==='delete') {
         request.resume();
-        await databasePool.query("DELETE FROM quiz_assessments WHERE id=$1 AND status='draft'",[id]);
+        await databasePool.query('DELETE FROM quiz_assessments WHERE id=$1',[id]);
+        await logActivity(admin,'quiz_deleted',{id,title:row.title,status:row.status});
         sendJson(response,200,{deleted:true}); return;
       }
     }
