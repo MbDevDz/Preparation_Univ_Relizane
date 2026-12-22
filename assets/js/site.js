@@ -279,26 +279,51 @@ function renderAnnouncements() {
   const language = document.documentElement.lang || 'fr';
   const today = new Date().toISOString().slice(0, 10);
   const items = (Array.isArray(window.ANNOUNCEMENTS) ? window.ANNOUNCEMENTS : []).filter((item) => !item.expiresAt || item.expiresAt >= today);
+  const labels = {
+    fr: { important: 'Annonce importante', info: 'Information', date: 'Publié le', programme: 'Parcours' },
+    en: { important: 'Important announcement', info: 'Information', date: 'Published', programme: 'Programme' },
+    ar: { important: 'إعلان مهم', info: 'معلومة', date: 'تاريخ النشر', programme: 'المسار' }
+  }[language] || { important: 'Annonce importante', info: 'Information', date: 'Publié le', programme: 'Parcours' };
   announcementBox.replaceChildren();
   announcementBox.hidden = items.length === 0;
+  announcementBox.classList.toggle('has-announcements', items.length > 0);
   items.slice(0, 3).forEach((item) => {
-    const row = document.createElement('p');
-    row.className = `announcement${item.level === 'important' ? ' is-important' : ''}`;
+    const card = document.createElement('article');
+    card.className = `announcement-card${item.level === 'important' ? ' is-important' : ''}`;
+    card.dir = language === 'ar' ? 'rtl' : 'ltr';
+    const head = document.createElement('div');
+    head.className = 'announcement-card-head';
     const icon = document.createElement('span');
     icon.className = 'announcement-icon';
     icon.setAttribute('aria-hidden', 'true');
     icon.textContent = item.level === 'important' ? '!' : 'i';
-    const text = document.createElement('span');
-    text.className = 'announcement-text';
-    text.textContent = item[language] || item.fr || item.en || item.ar || '';
-    row.append(icon, text);
+    const heading = document.createElement('strong');
+    heading.className = 'announcement-label';
+    heading.textContent = item.level === 'important' ? labels.important : labels.info;
+    head.append(icon, heading);
     if (item.programme && programLabels[item.programme]) {
       const tag = document.createElement('span');
       tag.className = 'announcement-tag';
       tag.textContent = window.t(programLabels[item.programme]);
-      row.append(tag);
+      head.append(tag);
     }
-    announcementBox.append(row);
+    const message = document.createElement('p');
+    message.className = 'announcement-text';
+    message.textContent = item[language] || item.fr || item.en || item.ar || '';
+    card.append(head, message);
+    if (item.createdAt) {
+      const footer = document.createElement('footer');
+      footer.className = 'announcement-card-footer';
+      const date = new Date(item.createdAt);
+      if (!Number.isNaN(date.getTime())) {
+        const time = document.createElement('time');
+        time.dateTime = date.toISOString();
+        time.textContent = labels.date + ' · ' + new Intl.DateTimeFormat(language === 'ar' ? 'ar-DZ' : language === 'en' ? 'en-GB' : 'fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }).format(date);
+        footer.append(time);
+      }
+      card.append(footer);
+    }
+    announcementBox.append(card);
   });
 }
 window.addEventListener('site-language-change', renderAnnouncements);
