@@ -255,7 +255,8 @@
 
     function labels() {
       var c = lang(), t = S[c];
-      launcher.querySelector('.chatbot-launcher-text').textContent = t.open;\n      subtitle.textContent = c === 'ar' ? 'مساعدك الجامعي الذكي' : c === 'en' ? 'Your university study assistant' : 'Votre assistant universitaire';
+      launcher.querySelector('.chatbot-launcher-text').textContent = t.open;
+      subtitle.textContent = c === 'ar' ? 'مساعدك الجامعي الذكي' : c === 'en' ? 'Your university study assistant' : 'Votre assistant universitaire';
       title.textContent = t.title; close.setAttribute('aria-label', t.close);
       input.placeholder = t.placeholder; input.setAttribute('aria-label', t.placeholder); send.textContent = t.send;
       panel.dir = c === 'ar' ? 'rtl' : 'ltr'; root.classList.toggle('is-rtl', c === 'ar');
