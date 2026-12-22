@@ -2298,7 +2298,7 @@ const server = http.createServer((request, response) => {
     return;
   }
 
-  if (requestUrl.pathname === '/api/quizzes' || requestUrl.pathname.startsWith('/api/quizzes/') || requestUrl.pathname === '/api/public/quizzes') {
+  if (requestUrl.pathname === '/api/quizzes' || requestUrl.pathname.startsWith('/api/quizzes/') || requestUrl.pathname === '/api/public/quizzes' || requestUrl.pathname.startsWith('/api/public/quizzes/')) {
     handleQuizApi(request, response, requestUrl).catch((error) => { if (!response.headersSent) sendJson(response, 500, { error: 'Erreur du service des évaluations.' }); });
     return;
   }
