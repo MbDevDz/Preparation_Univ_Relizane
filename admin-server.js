@@ -1172,22 +1172,22 @@ function quizRateLimited(request) {
 function extractPdfText(buffer) {
   const chunks = [];
   const source = buffer.toString('latin1');
-  const streamPattern = /<<(.*?)>>\\s*stream\\r?\\n([\\s\\S]*?)\\r?\\nendstream/g;
+  const streamPattern = /<<(.*?)>>\s*stream\r?\n([\s\S]*?)\r?\nendstream/g;
   let match;
   while ((match = streamPattern.exec(source)) && chunks.join('').length < 60000) {
     let raw = Buffer.from(match[2], 'latin1');
-    if (/\\/FlateDecode/.test(match[1])) {
+    if (/\/FlateDecode/.test(match[1])) {
       try { raw = zlib.inflateSync(raw); } catch { try { raw = zlib.inflateRawSync(raw); } catch { continue; } }
     }
     const content = raw.toString('latin1');
-    const tokens = /\\(((?:\\\\.|[^\\\\)])*)\\)\\s*Tj|\\[((?:.|\\n)*?)\\]\\s*TJ/g;
+    const tokens = /\(((?:\\.|[^\\)])*)\)\s*Tj|\[((?:.|\n)*?)\]\s*TJ/g;
     let token;
     while ((token = tokens.exec(content))) {
-      const value = token[1] !== undefined ? token[1] : (token[2].match(/\\(((?:\\\\.|[^\\\\])*)\\)/g) || []).join(' ');
-      chunks.push(value.replace(/\\\\([()\\\\])/g, '$1').replace(/\\\\n/g, ' ').replace(/\\\\[rbtf]/g, ' '), ' ');
+      const value = token[1] !== undefined ? token[1] : (token[2].match(/\(((?:\\.|[^\\])*)\)/g) || []).join(' ');
+      chunks.push(value.replace(/\\([()\\])/g, '$1').replace(/\\n/g, ' ').replace(/\\[rbtf]/g, ' '), ' ');
     }
   }
-  return chunks.join('').replace(/[^\\x20-\\x7E\\u0600-\\u06FF\\u00C0-\\u024F\\s]/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 14000);
+  return chunks.join('').replace(/[^\x20-\x7E\u0600-\u06FF\u00C0-\u024F\s]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 14000);
 }
 
 async function getQuizSourceContext(programme, semester, moduleName) {
