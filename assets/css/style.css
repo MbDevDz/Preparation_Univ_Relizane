@@ -870,3 +870,27 @@ html[dir="rtl"] .form-status { text-align: right; }
 .quiz-correct-select { max-width:240px; }
 .quiz-editor-actions { display:flex; flex-wrap:wrap; gap:8px; }
 @media(max-width:800px){.quiz-admin-grid{grid-template-columns:1fr}.quiz-options-edit{grid-template-columns:1fr}}
+
+/* Refined academic assistant panel */
+.chatbot-launcher { position:relative; min-height:50px; padding:9px 18px; border:1px solid rgba(255,255,255,.2); border-radius:16px; background:linear-gradient(135deg,#17344f,#245d63); box-shadow:0 12px 30px rgba(13,38,55,.25); }
+.chatbot-launcher-mark { display:grid; width:27px; height:27px; place-items:center; border:1px solid rgba(255,255,255,.35); border-radius:9px; background:rgba(255,255,255,.12); color:#e8d39a; font-size:16px; }
+.chatbot-launcher-pulse { width:7px; height:7px; margin-inline-start:2px; border-radius:50%; background:#8fe1c1; box-shadow:0 0 0 4px rgba(143,225,193,.13); }
+.chatbot-panel { overflow:hidden; border:1px solid rgba(23,52,79,.14); border-radius:18px; box-shadow:0 24px 70px rgba(9,27,42,.28); }
+.chatbot-head { min-height:70px; padding:13px 16px; background:linear-gradient(120deg,#17344f,#245d63); }
+.chatbot-identity { display:flex; align-items:center; gap:11px; min-width:0; }
+.chatbot-avatar { display:grid; flex:0 0 40px; width:40px; height:40px; place-items:center; border:1px solid rgba(232,211,154,.5); border-radius:13px; background:rgba(255,255,255,.12); color:#ead69e; font-size:21px; }
+.chatbot-identity-copy { display:grid; gap:4px; min-width:0; }
+.chatbot-identity-copy strong { font-size:14px; letter-spacing:.01em; }
+.chatbot-subtitle { color:rgba(255,255,255,.72); font-size:10px; font-weight:500; }
+.chatbot-log { padding:15px; gap:11px; background:var(--white); }
+.chat-msg { max-width:90%; padding:11px 13px; border-radius:14px; box-shadow:0 2px 8px rgba(20,45,62,.04); }
+.chat-msg.is-bot { border-radius:5px 14px 14px 14px; background:var(--paper); }
+.chat-msg.is-user { border-radius:14px 5px 14px 14px; }
+.chatbot-chips { padding:2px 14px 12px; background:var(--white); }
+.chatbot-chip { padding:7px 11px; border-radius:18px; background:var(--paper); font-weight:600; }
+.chatbot-form { padding:12px 14px; background:var(--white); }
+.chatbot-form input { min-height:42px; border-radius:11px; }
+.chatbot-form button { min-width:68px; border-radius:10px; }
+@media(max-width:480px){.chatbot-panel{right:-8px;bottom:62px;width:min(370px,calc(100vw - 20px));height:min(590px,calc(100dvh - 95px));}.chatbot.is-rtl .chatbot-panel{right:auto;left:-8px}}
+@media(prefers-reduced-motion:no-preference){.chatbot-panel{animation:chat-panel-in .2s ease-out}.chatbot-launcher-mark{transition:transform .2s ease}.chatbot-launcher:hover .chatbot-launcher-mark{transform:rotate(-12deg) scale(1.05)}}
+@keyframes chat-panel-in{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
