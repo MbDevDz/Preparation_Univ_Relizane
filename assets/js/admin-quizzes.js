@@ -24,7 +24,7 @@
             title=el('h4','',item.title),
             meta=el('p','quiz-draft-meta',[item.module,item.programme,item.semester,item.status==='draft'?'Brouillon':'Publié',item.language].join(' · ')),
             actions=el('div','quiz-draft-actions');
-        var edit=el('button','button button-outline','Examiner / modifier');edit.type='button';edit.addEventListener('click',function(){openEditor(item);});
+        var edit=el('button','button button-outline quiz-action-button quiz-action-edit','✎ Modifier');edit.type='button';edit.setAttribute('aria-label','Modifier le quiz : '+item.title);edit.addEventListener('click',function(){openEditor(item);});
         actions.append(edit);
         if(item.status==='draft'){
           var publish=el('button','button button-dark','Approuver et publier');publish.type='button';
@@ -34,7 +34,7 @@
           });
           actions.append(publish);
         }
-        var del=el('button','button button-outline quiz-delete-button','Supprimer');del.type='button';
+        var del=el('button','button button-outline quiz-delete-button quiz-action-button','⌫ Supprimer');del.type='button';del.setAttribute('aria-label','Supprimer le quiz : '+item.title);
         del.addEventListener('click',function(){
           var message=item.status==='published'
             ? 'Supprimer définitivement ce quiz publié ? Les tentatives et résultats associés seront également supprimés.'
