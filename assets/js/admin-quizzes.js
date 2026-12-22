@@ -66,7 +66,7 @@
     api('/api/session').then(function(data){
       admin=data.admin;
       if(admin&&admin.role==='programme'){
-        var select=form.elements.programme;select.value=admin.programme;select.disabled=true;
+        var select=form.elements.programme;select.value=admin.programme;select.setAttribute('aria-disabled','true');select.addEventListener('change',function(){select.value=admin.programme;});
       }
       load();
     }).catch(function(){});
