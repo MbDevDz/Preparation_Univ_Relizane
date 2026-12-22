@@ -16,6 +16,8 @@
   <script src="assets/js/admin-workflow.js" defer></script>
   <script src="assets/js/admin-tools.js" defer></script>
   <script src="assets/js/admin-nav.js" defer></script>
+  <script src="assets/js/admin-quizzes.js" defer></script>
+  <script src="assets/js/admin-drive.js" defer></script>
   <script src="assets/js/motion.js" defer></script>
 </head>
 <body>
@@ -178,6 +180,43 @@
         </section>
         <aside class="admin-guide"><p class="eyebrow">À savoir</p><h2>Outil local, sans base</h2><p>Le petit serveur tourne uniquement sur votre ordinateur. Il range le fichier et met le catalogue à jour automatiquement ; aucune base de données n'est utilisée.</p><ol class="guide-steps"><li><span>1</span><p>Lancez <code>node admin-server.js</code> dans le dossier du site.</p></li><li><span>2</span><p>Ouvrez cette page à l'adresse locale affichée dans le terminal.</p></li><li><span>3</span><p>Ajoutez le fichier. Il est rangé et inscrit au catalogue automatiquement.</p></li></ol><p class="guide-note">Après les ajouts, publiez les fichiers modifiés sur l'hébergement du site pour les rendre visibles aux visiteurs.</p></aside>
       </div>
+    </section>
+    <section class="principal-panel drive-link-panel" data-tab="resources" aria-labelledby="drive-link-title">
+      <div class="panel-heading"><span class="step-number">↗</span><div><h3 id="drive-link-title">Ajouter un lien Google Drive</h3><p>Publiez un document ou un dossier partagé sans téléverser le fichier sur le site.</p></div></div>
+      <form id="drive-resource-form" class="drive-resource-form">
+        <div class="drive-form-grid">
+          <label>Titre affiché<input name="title" maxlength="100" required placeholder="Ex. Cours de Machine Learning"></label>
+          <label>Module<input name="module" maxlength="100" required placeholder="Ex. Machine Learning"></label>
+          <label>Rubrique<select name="category"><option value="matieres">Matières</option><option value="annales">Annales</option><option value="videos">Vidéos</option></select></label>
+          <label>Type<select name="type"><option value="cours">Cours</option><option value="td">TD</option><option value="tp">TP</option><option value="examen">Examen</option><option value="correction">Correction</option><option value="video">Vidéo</option></select></label>
+          <label>Parcours<select name="programme" id="drive-programme"><option value="licence-1">L1</option><option value="licence-2">L2</option><option value="licence-3">L3</option><option value="master-1-ia">M1 IA</option><option value="master-2-ia">M2 IA</option></select></label>
+          <label>Semestre<select name="semester"><option value="semestre-1">Semestre 1</option><option value="semestre-2">Semestre 2</option></select></label>
+        </div>
+        <label>Description (facultatif)<textarea name="description" rows="2" maxlength="240"></textarea></label>
+        <label>Lien Google Drive<input name="driveUrl" type="url" required placeholder="https://drive.google.com/file/d/…/view"></label>
+        <p class="field-hint">Dans Google Drive, choisissez « Toute personne disposant du lien » ou l’audience universitaire prévue. Les autorisations Drive restent applicables.</p>
+        <button class="button button-dark" type="submit">Ajouter le lien Google Drive ↗</button>
+        <p class="form-status" id="drive-resource-status" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+    <section class="quiz-admin-section" data-tab="quizzes" id="quiz-admin" aria-labelledby="quiz-admin-title">
+      <div class="section-heading"><div><p class="eyebrow">Gemini · Création assistée</p><h2 id="quiz-admin-title">Générateur de quiz et examens</h2><p>Source mixte : ressources du module et connaissances générales. Chaque génération reste un brouillon à vérifier avant publication.</p></div></div>
+      <div class="quiz-admin-grid">
+        <form id="quiz-generator-form" class="principal-panel quiz-generator">
+          <div class="panel-heading"><span class="step-number">✦</span><div><h3>Créer une évaluation</h3><p>Source mixte · Français, العربية ou English · Difficulté équilibrée</p></div></div>
+          <label>Parcours<select name="programme" required><option value="licence-1">L1</option><option value="licence-2">L2</option><option value="licence-3">L3</option><option value="master-1-ia">M1 IA</option><option value="master-2-ia">M2 IA</option></select></label>
+          <label>Semestre<select name="semester"><option value="semestre-1">Semestre 1</option><option value="semestre-2">Semestre 2</option></select></label>
+          <label>Module<input name="module" maxlength="100" placeholder="Ex. Intelligence artificielle" required></label>
+          <div class="quiz-form-row"><label>Type<select name="kind"><option value="quiz">Quiz</option><option value="exam">Examen blanc</option></select></label><label>Questions<select name="count"><option>5</option><option selected>10</option><option>15</option><option>20</option></select></label></div>
+          <div class="quiz-form-row"><label>Langue<select name="language"><option value="multi" selected>Automatique (FR / AR / EN)</option><option value="fr">Français</option><option value="ar">العربية</option><option value="en">English</option></select></label><label>Durée<select name="timeLimitMinutes"><option value="15">15 min</option><option value="30" selected>30 min</option><option value="45">45 min</option><option value="60">60 min</option><option value="90">90 min</option></select></label></div>
+          <label>Nombre maximal de tentatives<select name="maxAttempts"><option value="1">1 tentative</option><option value="2" selected>2 tentatives</option><option value="3">3 tentatives</option><option value="5">5 tentatives</option></select></label>
+          <p class="quiz-config-note">Difficulté : facile, moyenne et difficile · Questions et options mélangées à chaque tentative · Correction automatique après l’envoi · Publication manuelle.</p>
+          <button class="button button-dark" type="submit" id="quiz-generate">✦ Générer avec Gemini</button>
+          <p class="form-status" id="quiz-generator-status" role="status" aria-live="polite"></p>
+        </form>
+        <section class="principal-panel quiz-drafts-panel"><div class="panel-heading"><span class="step-number">✓</span><div><h3>Brouillons à vérifier</h3><p>Modifiez les questions avant de les publier.</p></div><button class="button button-outline" id="quiz-refresh" type="button">Actualiser</button></div><div id="quiz-drafts" aria-live="polite"><p class="empty-queue">Chargement des brouillons…</p></div></section>
+      </div>
+      <div id="quiz-editor" class="principal-panel quiz-editor" hidden></div>
     </section>
     <div id="mount-resources" data-tab="resources"></div>
   </main>

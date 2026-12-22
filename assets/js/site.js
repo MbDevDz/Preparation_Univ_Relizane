@@ -72,7 +72,7 @@ function createResourceCard(resource) {
   cardTop.className = 'resource-card-top';
   const type = document.createElement('span');
   type.className = 'file-type';
-  type.textContent = window.t(fileLabels[getExtension(resource.file)] || 'FICHIER');
+  type.textContent = window.t(resource.driveUrl ? 'GOOGLE DRIVE' : (fileLabels[getExtension(resource.file)] || 'FICHIER'));
   const category = document.createElement('span');
   category.className = 'resource-category';
   const semesterLabel = semesterLabels[resource.semester] || 'Semestre non précisé';
@@ -157,7 +157,11 @@ function createResourceCard(resource) {
   link.className = 'resource-link';
   link.href = resource.href;
   const extension = getExtension(resource.file);
-  if (extension === 'pdf') {
+  if (resource.driveUrl) {
+    link.textContent = window.t('Ouvrir Google Drive');
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+  } else if (extension === 'pdf') {
     if (window.Learning) link.href = window.Learning.viewerUrl(resource.href);
     link.textContent = window.t('Ouvrir le PDF');
     link.target = '_blank';
@@ -169,7 +173,7 @@ function createResourceCard(resource) {
     link.textContent = window.t('Télécharger le document');
     link.setAttribute('download', '');
   }
-  link.addEventListener('click', () => trackResource(resource.href, extension === 'pdf' ? 'open' : 'download'));
+  link.addEventListener('click', () => trackResource(resource.href, resource.driveUrl || extension === 'pdf' ? 'open' : 'download'));
   card.append(link);
   return card;
 }

@@ -2,18 +2,18 @@
    Never cache admin pages, sessions, or non-public API responses. */
 'use strict';
 
-const CACHE_VERSION = 'prepa-relizane-v1';
+const CACHE_VERSION = 'prepa-relizane-v2';
 const STATIC_CACHE = CACHE_VERSION + '-static';
 const DATA_CACHE = CACHE_VERSION + '-public-data';
 const FILE_CACHE = CACHE_VERSION + '-opened-files';
 
 const APP_FILES = [
-  '/', '/index.html', '/matieres.html', '/modules.html', '/annales.html',
+  '/', '/index.html', '/matieres.html', '/modules.html', '/annales.html', '/quizzes.html',
   '/videos.html', '/calendar.html', '/request.html', '/offline.html',
   '/manifest.webmanifest', '/assets/css/style.css', '/assets/css/dark.css',
   '/assets/js/theme.js', '/assets/js/language.js', '/assets/js/catalogue.js',
   '/assets/js/announcements.js', '/assets/js/exams.js', '/assets/js/learning.js',
-  '/assets/js/site.js', '/assets/js/calendar.js', '/assets/js/modules.js', '/assets/js/chatbot.js',
+  '/assets/js/site.js', '/assets/js/calendar.js', '/assets/js/modules.js', '/assets/js/quizzes.js', '/assets/js/chatbot.js',
   '/assets/js/pwa.js', '/assets/js/motion.js',
   '/assets/images/preparation-logo.svg'
 ];
