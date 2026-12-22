@@ -272,8 +272,8 @@
 
     function toggle(open) {
       panel.hidden = !open; launcher.setAttribute('aria-expanded', String(open));
-      if (open) { if (!log.children.length) say(S[lang()].hello, 'bot'); input.focus(); root.classList.add('is-open'); } else root.classList.remove('is-open');
-      else launcher.focus();
+      if (open) { if (!log.children.length) say(S[lang()].hello, 'bot'); input.focus(); root.classList.add('is-open'); }
+      else { root.classList.remove('is-open'); launcher.focus(); }
     }
     launcher.addEventListener('click', function () { toggle(panel.hidden); });
     close.addEventListener('click', function () { toggle(false); });
