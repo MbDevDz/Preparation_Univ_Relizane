@@ -176,6 +176,22 @@ async function initializeDatabase() {
   `);
   await databasePool.query('CREATE INDEX IF NOT EXISTS resources_programme_idx ON resources (programme, semester)');
   await databasePool.query('CREATE INDEX IF NOT EXISTS resources_category_idx ON resources (category)');
+  await databasePool.query(`
+    CREATE TABLE IF NOT EXISTS quiz_assessments (
+      id UUID PRIMARY KEY, programme TEXT NOT NULL, semester TEXT NOT NULL, module TEXT NOT NULL,
+      title TEXT NOT NULL, language TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft',
+      payload JSONB NOT NULL, created_by TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), published_at TIMESTAMPTZ
+    )
+  `);
+  await databasePool.query('CREATE INDEX IF NOT EXISTS quiz_assessments_scope_idx ON quiz_assessments (programme, semester, status)');
+  await databasePool.query(`
+    CREATE TABLE IF NOT EXISTS quiz_attempts (
+      id UUID PRIMARY KEY, quiz_id UUID NOT NULL REFERENCES quiz_assessments(id) ON DELETE CASCADE,
+      answers JSONB NOT NULL, score NUMERIC NOT NULL, total NUMERIC NOT NULL, submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+
   await databasePool.query('SELECT 1');
   console.log('Connexion PostgreSQL établie.');
 }
@@ -1142,6 +1158,152 @@ async function handlePending(request, response, requestUrl) {
 }
 
 
+
+const quizGenerationAttempts = new Map();
+
+function quizRateLimited(request) {
+  const key = request.socket.remoteAddress || 'unknown';
+  const now = Date.now();
+  const recent = (quizGenerationAttempts.get(key) || []).filter((time) => now - time < 60 * 60 * 1000);
+  if (recent.length >= 3) { quizGenerationAttempts.set(key, recent); return true; }
+  recent.push(now); quizGenerationAttempts.set(key, recent); return false;
+}
+
+function extractPdfText(buffer) {
+  const chunks = [];
+  const source = buffer.toString('latin1');
+  const streamPattern = /<<(.*?)>>\\s*stream\\r?\\n([\\s\\S]*?)\\r?\\nendstream/g;
+  let match;
+  while ((match = streamPattern.exec(source)) && chunks.join('').length < 60000) {
+    let raw = Buffer.from(match[2], 'latin1');
+    if (/\\/FlateDecode/.test(match[1])) {
+      try { raw = zlib.inflateSync(raw); } catch { try { raw = zlib.inflateRawSync(raw); } catch { continue; } }
+    }
+    const content = raw.toString('latin1');
+    const tokens = /\\(((?:\\\\.|[^\\\\)])*)\\)\\s*Tj|\\[((?:.|\\n)*?)\\]\\s*TJ/g;
+    let token;
+    while ((token = tokens.exec(content))) {
+      const value = token[1] !== undefined ? token[1] : (token[2].match(/\\(((?:\\\\.|[^\\\\])*)\\)/g) || []).join(' ');
+      chunks.push(value.replace(/\\\\([()\\\\])/g, '$1').replace(/\\\\n/g, ' ').replace(/\\\\[rbtf]/g, ' '), ' ');
+    }
+  }
+  return chunks.join('').replace(/[^\\x20-\\x7E\\u0600-\\u06FF\\u00C0-\\u024F\\s]/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 14000);
+}
+
+async function getQuizSourceContext(programme, semester, moduleName) {
+  const catalogue = await readCatalogue();
+  const matched = catalogue.filter((item) => item.programme === programme && item.semester === semester &&
+    String(item.module || '').toLocaleLowerCase().includes(moduleName.toLocaleLowerCase()) &&
+    ['cours','td','tp'].includes(String(item.type || '').toLowerCase())).slice(0, 4);
+  const excerpts = [];
+  for (const item of matched) {
+    let excerpt = [item.title, item.module, item.description].filter(Boolean).join(' — ');
+    const key = r2KeyFromHref(item.href);
+    if (key && r2Client && /\\.pdf$/i.test(item.file || '')) {
+      try {
+        const object = await r2Client.send(new GetObjectCommand({ Bucket: process.env.R2_BUCKET_NAME, Key: key }));
+        const bytes = Buffer.from(await object.Body.transformToByteArray());
+        excerpt += ' | Extrait du PDF: ' + extractPdfText(bytes);
+      } catch (error) { console.warn('Quiz PDF extraction skipped:', error.message); }
+    }
+    excerpts.push(excerpt.slice(0, 5000));
+  }
+  return { resources: matched.map(({title,module,type,description,href})=>({title,module,type,description,href})), excerpts: excerpts.join('\\n\\n').slice(0, 16000) };
+}
+
+async function handleQuizApi(request, response, requestUrl) {
+  const admin = getSessionAdmin(request);
+  const publicMatch = requestUrl.pathname === '/api/public/quizzes';
+  if (publicMatch && request.method === 'GET') {
+    if (!databasePool) { sendJson(response, 503, { error: 'Base de données indisponible.' }); return; }
+    const result = await databasePool.query("SELECT id,programme,semester,module,title,language,payload->>'description' AS description, jsonb_array_length(payload->'questions') AS question_count FROM quiz_assessments WHERE status='published' ORDER BY published_at DESC");
+    sendJson(response, 200, { items: result.rows }); return;
+  }
+  if (!admin) { sendJson(response, 401, { error: 'Connexion administrateur requise.' }); request.resume(); return; }
+  if (!sameOrigin(request)) { sendJson(response, 403, { error: 'Origine refusée.' }); request.resume(); return; }
+  if (!databasePool) { sendJson(response, 503, { error: 'Stockage PostgreSQL indisponible.' }); request.resume(); return; }
+  try {
+    if (request.method === 'GET') {
+      const result = await databasePool.query(
+        'SELECT id,programme,semester,module,title,language,status,payload,created_at,published_at FROM quiz_assessments WHERE ($1=$2 OR programme=$3) ORDER BY created_at DESC LIMIT 50',
+        [admin.role, 'principal', admin.programme || '']
+      );
+      sendJson(response, 200, { items: result.rows }); return;
+    }
+    if (request.method === 'POST' && requestUrl.pathname === '/api/quizzes/generate') {
+      if (quizRateLimited(request)) { sendJson(response, 429, { error: 'Limite de génération atteinte : 3 générations par heure.' }); return; }
+      const body = await readJsonBody(request, 8192);
+      const programme = String(body.programme || '');
+      const semester = String(body.semester || '');
+      const moduleName = String(body.module || '').trim().slice(0,100);
+      const count = Math.max(5, Math.min(20, Number(body.count) || 10));
+      const kind = ['quiz','exam'].includes(body.kind) ? body.kind : 'quiz';
+      if (!programmes.has(programme) || (admin.role === 'programme' && admin.programme !== programme) || !semesters.has(semester) || !moduleName) {
+        sendJson(response, 400, { error: 'Parcours, semestre ou module invalide.' }); return;
+      }
+      const apiKey = process.env.GEMINI_API_KEY;
+      if (!apiKey) { sendJson(response, 503, { error: 'Gemini est indisponible.' }); return; }
+      const context = await getQuizSourceContext(programme, semester, moduleName);
+      const language = ['fr','ar','en'].includes(body.language) ? body.language : 'auto';
+      const langInstruction = language === 'auto' ? 'Use the predominant language of the supplied course excerpts; if no excerpt exists, use French.' : ({fr:'French',ar:'Modern Standard Arabic',en:'English'})[language];
+      const prompt = [
+        'Create an original university-level assessment as strict JSON only.',
+        'Return exactly: {"title":"...","description":"...","language":"fr|ar|en","questions":[{"prompt":"...","options":["A","B","C","D"],"correctIndex":0,"explanation":"...","difficulty":"easy|medium|hard"}]}',
+        'Generate exactly '+count+' multiple-choice questions. Mix difficulty: roughly one third easy, one third medium, one third hard.',
+        'Language: '+langInstruction+'.',
+        'Assessment type: '+(kind==='exam'?'practice exam':'quiz')+'.',
+        'Academic scope: '+programme+', '+semester+', module '+moduleName+'.',
+        'Use the provided resource excerpts as the primary source. You may supplement gaps with standard, well-established subject knowledge. Never invent claims about the University or its official examinations.',
+        'Each question must have four distinct plausible options, exactly one correct answer, and a concise explanation. No markdown fences.',
+        'SOURCE EXCERPTS:\\n'+(context.excerpts || 'No readable course file was found. Use standard subject knowledge and label the draft for careful teacher review.')
+      ].join('\\n\\n');
+      const model = /^[a-zA-Z0-9._-]{1,100}$/.test(process.env.GEMINI_MODEL || '') ? process.env.GEMINI_MODEL : 'gemini-3.5-flash-lite';
+      const controller = new AbortController(); const timeout = setTimeout(()=>controller.abort(), 40000);
+      let upstream;
+      try {
+        upstream = await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent', {
+          method:'POST', headers:{'Content-Type':'application/json','x-goog-api-key':apiKey}, signal:controller.signal,
+          body:JSON.stringify({contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:{temperature:0.45,maxOutputTokens:6000,responseMimeType:'application/json'}})
+        });
+      } finally { clearTimeout(timeout); }
+      if (!upstream.ok) { const e=await upstream.json().catch(()=>({})); console.error('Gemini quiz generation error',upstream.status,e.error?.status||''); sendJson(response, upstream.status===429?429:502,{error:upstream.status===429?'Quota Gemini atteinte temporairement.':'La génération Gemini a échoué.'}); return; }
+      const raw = (await upstream.json()).candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('').trim() || '';
+      let quiz;
+      try { quiz=JSON.parse(raw.replace(/^\`\`\`(?:json)?\\s*/i,'').replace(/\`\`\`$/,'')); } catch { sendJson(response,502,{error:'Gemini a renvoyé un format invalide. Réessayez.'}); return; }
+      if (!quiz || !Array.isArray(quiz.questions) || quiz.questions.length !== count || quiz.questions.some(q=>!q.prompt || !Array.isArray(q.options) || q.options.length!==4 || !Number.isInteger(q.correctIndex) || q.correctIndex<0 || q.correctIndex>3 || !['easy','medium','hard'].includes(q.difficulty))) {
+        sendJson(response,502,{error:'Le contenu généré ne respecte pas le format attendu.'}); return;
+      }
+      quiz.questions = quiz.questions.map((q,i)=>({id:randomUUID(),prompt:String(q.prompt).slice(0,1200),options:q.options.map(v=>String(v).slice(0,500)),correctIndex:q.correctIndex,explanation:String(q.explanation||'').slice(0,1000),difficulty:q.difficulty}));
+      quiz.description=String(quiz.description||'').slice(0,500);
+      const id=randomUUID();
+      const payload={...quiz,sourceMode:'both',sourceResources:context.resources,reviewNote:context.resources.length?'Des extraits de ressources du catalogue ont été transmis à Gemini. Vérifiez le contenu avant publication.':'Aucun extrait de cours lisible trouvé : brouillon complété par les connaissances générales de Gemini.'};
+      await databasePool.query('INSERT INTO quiz_assessments(id,programme,semester,module,title,language,status,payload,created_by) VALUES($1,$2,$3,$4,$5,$6,\'draft\',$7::jsonb,$8)',
+        [id,programme,semester,moduleName,String(quiz.title||'Évaluation générée').slice(0,160),String(quiz.language||language),JSON.stringify(payload),admin.id]);
+      await logActivity(admin,'quiz_generated',{id,module:moduleName,programme,questions:count});
+      sendJson(response,201,{item:{id,programme,semester,module:moduleName,title:payload.title,language:payload.language,status:'draft',payload}});
+      return;
+    }
+    const parts=requestUrl.pathname.split('/').filter(Boolean);
+    if (request.method==='POST' && parts.length===4 && parts[2]==='quizzes' && parts[3] && parts[3]!=='generate') {
+      const id=parts[3], action=requestUrl.searchParams.get('action');
+      const existing=await databasePool.query('SELECT * FROM quiz_assessments WHERE id=$1',[id]);
+      if (!existing.rowCount) { sendJson(response,404,{error:'Évaluation introuvable.'}); return; }
+      const row=existing.rows[0];
+      if (admin.role==='programme' && row.programme!==admin.programme) { sendJson(response,403,{error:'Accès refusé.'}); return; }
+      if (action==='publish') {
+        await databasePool.query("UPDATE quiz_assessments SET status='published',published_at=NOW(),updated_at=NOW() WHERE id=$1",[id]);
+        await logActivity(admin,'quiz_published',{id,title:row.title});
+        sendJson(response,200,{published:true}); return;
+      }
+      if (action==='delete') {
+        await databasePool.query("DELETE FROM quiz_assessments WHERE id=$1 AND status='draft'",[id]);
+        sendJson(response,200,{deleted:true}); return;
+      }
+    }
+    sendJson(response,405,{error:'Méthode non prise en charge.'});
+  } catch(error) { console.error('Quiz API error:',error.message); sendJson(response,error.statusCode||500,{error:'Impossible de traiter cette opération.'}); }
+}
+
 const aiRequestAttempts = new Map();
 
 function aiRequestRateLimited(request) {
@@ -2094,6 +2256,11 @@ const server = http.createServer((request, response) => {
 
   if (requestUrl.pathname === '/api/track' && request.method === 'POST') {
     handleTrack(request, response);
+    return;
+  }
+
+  if (requestUrl.pathname === '/api/quizzes' || requestUrl.pathname.startsWith('/api/quizzes/') || requestUrl.pathname === '/api/public/quizzes') {
+    handleQuizApi(request, response, requestUrl).catch((error) => { if (!response.headersSent) sendJson(response, 500, { error: 'Erreur du service des évaluations.' }); });
     return;
   }
 
